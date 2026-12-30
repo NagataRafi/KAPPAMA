@@ -5,6 +5,17 @@ Format ini mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 
 ---
 
+## [0.5.1] - 2026-12-30
+
+### Ditambahkan
+- **Master data kampus & prodi Malang:** Memproses `docs/sumber-data/Daftar_Kampus_dan_Prodi_Kota_Kabupaten_Malang.md` (dipindahkan dari root agar terlacak rapi di Git) ke `db/seed/universities-industries.json`: menambah 10 kampus terverifikasi (6 Kota Malang, 4 Kabupaten Malang; total 14 → 24) dan 12 baris prodi (UM `D4 Akuntansi` & `S1 Akuntansi` dari profil PDDikti + 10 fallback `Lainnya` untuk kampus baru; total 84 → 96). Entri tanpa situs resmi atau masih perlu verifikasi PDDikti dilewati dan dicatat di `database-schema.md` Bagian 6.4.
+
+### Diubah
+- `db/seed.js`: memakai `ON CONFLICT ... DO NOTHING` untuk `study_programs` dan `industries`, serta tidak menimpa `is_active` pada `universities` saat rerun agar perubahan status admin tetap terjaga.
+- Lookup dan dropdown kampus/prodi (`functions/[[path]].ts`, `OnboardingPage.tsx`, `DirektoriPage.tsx`, `ProgramKerjaPage.tsx`): pengurutan deterministik (`name ASC, degree_level ASC`, `Lainnya` di akhir), label bersih tanpa pengulangan `"Lainnya (Lainnya)"` atau `"S1 Lainnya"`, serta filter prodi direktori bergantung pada kampus terpilih agar tidak menampilkan duplikat lintas kampus.
+
+---
+
 ## [0.5.0] - 2026-10-30
 
 ### Ditambahkan

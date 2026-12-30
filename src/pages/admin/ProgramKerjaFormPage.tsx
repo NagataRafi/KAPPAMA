@@ -244,7 +244,9 @@ export function ProgramKerjaFormPage() {
                 <option value="">Umum / lintas kampus</option>
                 {universities.map((university) => (
                   <option key={university.id} value={university.id}>
-                    {university.name} ({university.abbreviation})
+                    {university.abbreviation && university.abbreviation !== university.name
+                      ? `${university.name} (${university.abbreviation})`
+                      : university.name}
                   </option>
                 ))}
               </select>

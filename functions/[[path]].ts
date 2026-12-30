@@ -463,7 +463,7 @@ app.get('/lookups/universities', async (c) => {
         WHERE is_active = true
         ORDER BY name ASC, created_at ASC, id ASC
       ) unique_universities
-      ORDER BY CASE WHEN abbreviation = 'Lainnya' THEN 2 ELSE 1 END, name ASC
+      ORDER BY CASE WHEN name = 'Lainnya' OR abbreviation = 'Lainnya' THEN 2 ELSE 1 END, name ASC
     `;
     return c.json({ data: rows });
   } catch {
@@ -486,7 +486,7 @@ app.get('/lookups/study-programs', async (c) => {
             WHERE university_id = ${universityId} AND is_active = true
             ORDER BY university_id ASC, name ASC, degree_level ASC, created_at ASC, id ASC
           ) unique_study_programs
-          ORDER BY CASE WHEN name = 'Lainnya' THEN 2 ELSE 1 END, name ASC
+          ORDER BY CASE WHEN name = 'Lainnya' THEN 2 ELSE 1 END, name ASC, degree_level ASC
         `
       : await sql`
           SELECT id, university_id, name, degree_level FROM (
@@ -495,7 +495,7 @@ app.get('/lookups/study-programs', async (c) => {
             WHERE is_active = true
             ORDER BY university_id ASC, name ASC, degree_level ASC, created_at ASC, id ASC
           ) unique_study_programs
-          ORDER BY CASE WHEN name = 'Lainnya' THEN 2 ELSE 1 END, name ASC
+          ORDER BY CASE WHEN name = 'Lainnya' THEN 2 ELSE 1 END, name ASC, degree_level ASC
         `;
     return c.json({ data: rows });
   } catch {

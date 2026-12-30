@@ -36,9 +36,14 @@ export function DirektoriPage() {
       .catch((err) => console.error('Gagal memuat filter data:', err));
   }, []);
 
-  // Program studi bergantung pada kampus terpilih
+  // Program studi bergantung pada kampus terpilih agar daftar tidak memuat duplikat lintas kampus
   useEffect(() => {
-    getStudyPrograms(universityId || undefined)
+    if (!universityId) {
+      setStudyPrograms([]);
+      setStudyProgramId('');
+      return;
+    }
+    getStudyPrograms(universityId)
       .then((programs) => setStudyPrograms(programs))
       .catch((err: unknown) => console.error('Gagal memuat prodi:', err));
   }, [universityId]);
@@ -180,7 +185,7 @@ export function DirektoriPage() {
                 <option value="">Semua Kampus</option>
                 {universities.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.abbreviation || u.name}
+                    {u.abbreviation && u.abbreviation !== u.name ? `${u.name} (${u.abbreviation})` : u.name}
                   </option>
                 ))}
               </select>
@@ -192,12 +197,13 @@ export function DirektoriPage() {
               <select
                 value={studyProgramId}
                 onChange={(e) => setStudyProgramId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#D97706]"
+                disabled={!universityId}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#D97706]"
               >
-                <option value="">Semua Prodi</option>
+                <option value="">{universityId ? 'Semua Prodi' : 'Pilih kampus dahulu...'}</option>
                 {studyPrograms.map((sp) => (
                   <option key={sp.id} value={sp.id}>
-                    {sp.degree_level ? `${sp.degree_level} ${sp.name}` : sp.name}
+                    {sp.name === 'Lainnya' ? 'Lainnya' : sp.degree_level ? `${sp.degree_level} ${sp.name}` : sp.name}
                   </option>
                 ))}
               </select>

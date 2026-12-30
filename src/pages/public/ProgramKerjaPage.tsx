@@ -39,7 +39,7 @@ export function ProgramKerjaPage() {
     () =>
       Array.from(
         new Set(programs.map((program) => program.universityName).filter((name): name is string => Boolean(name)))
-      ).sort(),
+      ).sort((a, b) => a.localeCompare(b, 'id')),
     [programs]
   );
 

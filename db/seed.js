@@ -77,7 +77,6 @@ async function seed() {
       ON CONFLICT (name) DO UPDATE SET
         abbreviation = EXCLUDED.abbreviation,
         city = EXCLUDED.city,
-        is_active = true,
         updated_at = NOW()
       RETURNING id, abbreviation
     `;
@@ -93,10 +92,7 @@ async function seed() {
       await sql`
         INSERT INTO study_programs (university_id, name, degree_level, is_active)
         VALUES (${univId}, ${sp.name}, ${sp.degreeLevel}, true)
-        ON CONFLICT (university_id, name, degree_level) DO UPDATE SET
-          degree_level = EXCLUDED.degree_level,
-          is_active = true,
-          updated_at = NOW()
+        ON CONFLICT (university_id, name, degree_level) DO NOTHING
       `;
     }
   }
@@ -106,9 +102,7 @@ async function seed() {
     await sql`
       INSERT INTO industries (name, is_active)
       VALUES (${ind}, true)
-      ON CONFLICT (name) DO UPDATE SET
-        is_active = true,
-        updated_at = NOW()
+      ON CONFLICT (name) DO NOTHING
     `;
   }
 

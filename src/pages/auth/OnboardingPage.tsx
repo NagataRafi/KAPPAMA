@@ -327,7 +327,7 @@ export function OnboardingPage() {
                   <option value="">Pilih Kampus...</option>
                   {universities.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.name} ({u.abbreviation})
+                      {u.abbreviation && u.abbreviation !== u.name ? `${u.name} (${u.abbreviation})` : u.name}
                     </option>
                   ))}
                 </select>
@@ -347,7 +347,7 @@ export function OnboardingPage() {
                   <option value="">Pilih Program Studi...</option>
                   {studyPrograms.map((sp) => (
                     <option key={sp.id} value={sp.id}>
-                      {sp.degree_level ? `${sp.degree_level} ${sp.name}` : sp.name}
+                      {sp.name === 'Lainnya' ? 'Lainnya' : sp.degree_level ? `${sp.degree_level} ${sp.name}` : sp.name}
                     </option>
                   ))}
                 </select>

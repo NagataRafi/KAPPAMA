@@ -304,12 +304,12 @@ Data lengkap 172 desa/kelurahan di-seed dari berkas `db/seed/pacitan-regions.jso
    ```
 4. Seed master data (`pnpm db:seed`) mengeksekusi urutan:
    - Master 12 Kecamatan dan 172 Desa/Kelurahan Pacitan (idempotent, `ON CONFLICT DO UPDATE`).
-   - Master 14 Perguruan Tinggi di Malang + opsi "Lainnya".
-   - Master 84 Program Studi populer per universitas (36 di antaranya Politeknik Negeri Malang).
-   - Master 13 Bidang Industri umum.
+   - Master 24 Perguruan Tinggi di Kota dan Kabupaten Malang + opsi "Lainnya" (idempotent, `ON CONFLICT (name) DO UPDATE`).
+   - Master 96 Program Studi terverifikasi + opsi "Lainnya" per universitas (36 di antaranya Politeknik Negeri Malang, 8 di antaranya Universitas Negeri Malang; idempotent, `ON CONFLICT (university_id, name, degree_level) DO NOTHING`).
+   - Master 13 Bidang Industri umum (`ON CONFLICT (name) DO NOTHING`).
    - Periode kepengurusan saat ini (`org_periods`).
    - Placeholder profil organisasi (`org_profile`).
-   Semua langkah seed idempotent: dijalankan dua kali berturut-turut tidak menambah baris (jumlah tetap 14/84/13/12/172, `org_periods` 1, `org_leaders` 4).
+   Semua langkah seed idempotent: dijalankan dua kali berturut-turut tidak menambah baris (jumlah tetap 24/96/13/12/172, `org_periods` 1, `org_leaders` 4).
 5. Seed anggota dummy (`node db/seed-members.js`) **tidak** dijalankan otomatis. Skrip menolak berjalan kecuali `SEED_DUMMY_MEMBERS=true`, dan semua baris dummy ditandai `users.clerk_user_id` berawalan `user_dummy_`. Hapus dengan:
    ```sql
    DELETE FROM users WHERE clerk_user_id LIKE 'user_dummy_%';
@@ -372,6 +372,28 @@ Cakupan dan batasan:
 - Varian kelas internasional, double degree, dan kelas kerja sama tidak dimasukkan.
 - **PDDikti belum bisa dicocokkan**: `https://api-pddikti.kemdiktisaintek.go.id/api/pt/prodi/005023` membalas `401`, dan situs `pddikti.kemdiktisaintek.go.id` berbasis JavaScript sehingga daftarnya tidak terbaca. Kode PT Polinema: `005023`. Pencocokan PDDikti perlu diulang saat akses tersedia.
 - Kampus lain masih memakai daftar prodi populer + "Lainnya" (belum katalog lengkap).
+
+### 6.4 Inventarisasi Perguruan Tinggi Kota & Kabupaten Malang (`docs/sumber-data/Daftar_Kampus_dan_Prodi_Kota_Kabupaten_Malang.md`)
+
+Berkas referensi `docs/sumber-data/Daftar_Kampus_dan_Prodi_Kota_Kabupaten_Malang.md` (disusun 29 Oktober 2026) diproses pada **30 Desember 2026** dan dibandingkan terhadap master data `db/seed/universities-industries.json` (sebelumnya 14 kampus, 84 prodi).
+
+- **Aturan penerimaan:** Hanya kampus dengan situs resmi terverifikasi dan tanpa catatan keraguan status aktif di berkas sumber yang ditambahkan. Untuk prodi, hanya prodi yang jenjangnya disebut eksplisit pada berkas yang ditambahkan; 10 kampus baru dilengkapi opsi fallback `"Lainnya"` agar formulir onboarding (`study_program_id NOT NULL`) tetap dapat diselesaikan tanpa mengarang nama prodi.
+- **Penambahan kampus (+10 → total 24):**
+  - *Kota Malang (6):* Universitas Gajayana (`UNIGA`), Universitas Katolik Widya Karya Malang (`UKWK`), Universitas Wisnuwardhana Malang (`UNIDHA`), Universitas Ma Chung (`Ma Chung`), Institut Teknologi dan Bisnis Asia Malang (`Institut ASIA`), Institut Teknologi, Sains, dan Kesehatan RS dr. Soepraoen (`ITSK RS dr. Soepraoen`).
+  - *Kabupaten Malang (4):* Universitas Al-Qolam Malang (`Al-Qolam`), Universitas Islam Raden Rahmat Malang (`UNIRA Malang`), Politeknik Pembangunan Pertanian Malang (`Polbangtan Malang`), Sekolah Tinggi Teologi SAAT (`STT SAAT`).
+  - Kolom `city` pada 13 kampus Kota Malang lama dinormalisasi dari `"Malang"` menjadi `"Kota Malang"` untuk membedakannya dari kampus Kabupaten Malang.
+- **Penambahan prodi (+12 → total 96):**
+  - *Universitas Negeri Malang (UM):* `D4 Akuntansi` dan `S1 Akuntansi` (dari profil PDDikti pada berkas §1.1 #2; total prodi UM 6 → 8).
+  - *10 kampus baru:* masing-masing 1 entri fallback `"Lainnya"` (`D4` untuk Polbangtan Malang, `S1` untuk 9 kampus lainnya).
+- **Entri yang dilewati (tidak ditambahkan):**
+  - 13 kampus yang sudah ada di master data (UB, UM, UIN Malang, POLINEMA, Poltekkes Kemenkes Malang, UMM, UNISMA, UNMER, UNIKAMA, UNITRI, UWG, ITN Malang, STIKI Malang) agar tidak duplikat.
+  - Universitas Terbuka (UT) Malang: sistem PJJ; berkas memperingatkan agar tidak otomatis digabung sebagai kampus konvensional Malang.
+  - Universitas Kristen Cipta Wacana (UKCW): berkas meminta verifikasi nama institusi dan status aktif di PDDikti terlebih dahulu.
+  - 7 institut/politeknik Kota Malang tanpa situs resmi tersendiri di berkas (IPM, IST Palapa, ITK Malang Widya Cipta Husada, POLTEKOM, Politeknik Unisma Malang, Poltekkes Putra Indonesia Malang, Politeknik PPKP).
+  - 33 entri Sekolah Tinggi & Akademi Kota Malang (§1.5 #28–#61 selain #41 STIKI, termasuk #48 STIE Asia Malang yang berpotensi nama lama Institut ASIA): berasal dari direktori lama Pemkot Malang tanpa tautan situs resmi masing-masing dan rawan perubahan bentuk/status.
+  - 7 entri Kabupaten Malang tanpa situs resmi di berkas (IAI Sunan Kalijogo, ITK Malang Widya Cipta Husada, Universitas Kepanjen, STT Elohim Indonesia, STT Satyabhakti, STT Tabernakel Lawang, Universitas Modern Al Rifa'ie Indonesia).
+  - 4 contoh prodi UIN Malang (`Akuntansi`, `Al-Akhwal Al-Syakshiyah`, `Bahasa dan Sastra Arab`, `Biologi`): berkas hanya menyebut "pada beberapa jenjang" tanpa merinci jenjang per prodi.
+- **Seed idempoten:** `db/seed.js` memakai `ON CONFLICT (name) DO UPDATE` pada `universities` (tanpa menimpa `is_active`) serta `ON CONFLICT ... DO NOTHING` pada `study_programs` dan `industries`, sehingga aman dijalankan berulang.
 
 
 ---
