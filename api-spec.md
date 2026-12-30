@@ -202,18 +202,25 @@ Catatan: bila `DATABASE_URL` kosong atau query gagal, kelima endpoint tetap memb
 ## 4. Kelompok Endpoint Admin Konten & Super Admin (`/api/admin/*`)
 
 ### 4.1 Antrean Persetujuan Pendaftaran
-- **`GET /api/admin/approvals?status=pending&page=1`**
+- **`GET /api/admin/approvals?search=&memberType=&universityId=&districtId=`**
   - **Akses:** `content_admin`, `super_admin`
+  - Mengevaluasi lazy auto-approve 24 jam via `getEffectiveStatus()`, mengembalikan pendaftar `pending` beserta `timeRemainingMs`. Tidak menyertakan `address_detail` pada daftar (buka detail lewat `GET /api/admin/members/:id`).
 - **`POST /api/admin/approvals/:id/approve`**
   - **Akses:** `content_admin`, `super_admin`
   - **Respon 200:** Ubah status menjadi `active`, `approved_by = currentUserId`, `approval_type = 'manual'`.
 - **`POST /api/admin/approvals/:id/reject`**
   - **Akses:** `content_admin`, `super_admin`
   - **Body:** `{ "reason": "Data kecamatan bukan wilayah Pacitan" }` (Alasan wajib diisi).
+- **`POST /api/admin/approvals/bulk`**
+  - **Akses:** `content_admin`, `super_admin`
+  - **Body:** `{ "ids": ["uuid", ...], "action": "approve" | "reject", "reason": "..." }` (maks 50 ID; `reason` wajib min 3 karakter untuk `reject`). Memeriksa `getEffectiveStatus()` terlebih dahulu agar pendaftar yang sudah melewati 24 jam dipromosikan otomatis (`autoPromoted`), bukan ditimpa.
 
 ### 4.2 Manajemen Keanggotaan
-- **`POST /api/admin/members/:id/suspend`**: Nonaktifkan anggota `active`/`pending` menjadi `suspended`; mencatat audit `MEMBER_SUSPENDED`.
-- **`POST /api/admin/members/:id/restore`**: Mengaktifkan kembali anggota `suspended`; mencatat audit `MEMBER_RESTORED`.
+- **`GET /api/admin/members?status=&memberType=&universityId=&districtId=&cohort=&search=&page=1&limit=20`**: Daftar anggota terpaginasi dengan evaluasi lazy auto-approve 24 jam; tidak mengembalikan `address_detail`.
+- **`GET /api/admin/members/:id`**: Detail lengkap anggota termasuk `addressDetail` dan data alumni; mencatat `ADMIN_VIEWED_ADDRESS_DETAIL` di `audit_logs` tanpa isi alamat.
+- **`PUT /api/admin/members/:id`**: Menyunting data anggota (`adminMemberUpdateSchema`), validasi unik `username` (`409 USERNAME_TAKEN`) dan `whatsapp` (`409 WHATSAPP_TAKEN`). **Proteksi peran:** `content_admin` ditolak `403 FORBIDDEN` bila target adalah `super_admin`. Mencatat `MEMBER_UPDATED` hanya dengan daftar nama kolom yang berubah (`changedFields`), tanpa nilai data pribadi.
+- **`POST /api/admin/members/:id/suspend`**: Nonaktifkan anggota `active`/`pending` menjadi `suspended` (menerima `{ "reason": "..." }` min 3 karakter); `content_admin` ditolak `403` untuk target `super_admin`; mencatat audit `MEMBER_SUSPENDED` (`{ to: "suspended", reasonProvided }`).
+- **`POST /api/admin/members/:id/restore`**: Mengaktifkan kembali anggota `suspended` (menerima `{ "reason": "..." }` min 3 karakter); `content_admin` ditolak `403` untuk target `super_admin`; mencatat audit `MEMBER_RESTORED`.
 - **Akses:** `content_admin`, `super_admin`.
 
 ### 4.3 CRUD Konten (Program Kerja, Galeri, Profil, Struktur, AD/ART)
@@ -260,8 +267,18 @@ Catatan keamanan konten: seluruh teks disimpan sebagai **teks biasa**. Tag HTML 
 
 ## 5. Kelompok Endpoint Khusus Super Admin (`/api/admin/*`)
 
-- **`GET /api/admin/stats`**: Metrik lengkap analitik organisasi dan tren pendaftar.
+Seluruh endpoint di bawah ini wajib peran `super_admin`. Pengunjung anonim menerima `401`; peran `member` dan `content_admin` menerima `403 FORBIDDEN`.
+
+- **`GET /api/admin/users?role=&search=&page=1&limit=25`**: Daftar pengguna beserta peran, status profil, dan `meta.superAdminCount`.
 - **`PUT /api/admin/users/:id/role`**: Mengubah peran pengguna (`member`, `content_admin`, `super_admin`). Body: `{ "role": "content_admin" }`. Respon `409 LAST_SUPER_ADMIN` bila mencabut Super Admin terakhir. Mencatat audit `USER_ROLE_CHANGED` (hanya peran lama/baru, tanpa data pribadi).
-- **`GET /api/admin/exports/members?format=csv`**: Ekspor data lengkap anggota/alumni (wajib konfirmasi & tercatat di audit log).
-- **`GET /api/admin/audit-logs`**: Melihat log jejak audit aktivitas sensitif admin.
-- **`POST/PUT/DELETE /api/admin/master-data/:entity`**: Penyesuaian master kampus, prodi, dan industri.
+- **`GET /api/admin/stats`**: Statistik agregat di server (SQL `GROUP BY` / `COUNT FILTER`) setelah evaluasi lazy auto-approve: `totals` (mahasiswa aktif, alumni, pending, ditolak, ditangguhkan), `byUniversity`, `byCohort`, `byDistrict` (12 kecamatan Pacitan), dan `monthlyRegistrations` (12 bulan terakhir).
+- **`GET /api/admin/exports/members?format=csv|xlsx&columns=...&status=&memberType=&universityId=&districtId=&cohort=&search=`**:
+  - Ekspor data anggota/alumni terfilter sesuai allowlist kolom PRD (`MEMBER_EXPORT_COLUMNS`).
+  - Seluruh sel dinetralkan dari CSV/Formula Injection (`=`, `+`, `-`, `@`, tab, CR diawali `'`).
+  - Mencatat `MEMBERS_EXPORTED` di `audit_logs` (format, jumlah baris, nama kolom, penanda filter — tanpa data pribadi/kata pencarian).
+- **`GET/POST/PUT/DELETE /api/admin/master-data/universities`**
+- **`GET/POST/PUT/DELETE /api/admin/master-data/study-programs?universityId=`** (unik per `university_id, name, degree_level`, `409 CONFLICT` bila duplikat)
+- **`GET/POST/PUT/DELETE /api/admin/master-data/industries`**
+  - Operasi `DELETE` pada entitas yang masih direferensikan data anggota/prodi/program/alumni **tidak menghapus baris**, melainkan menonaktifkan (`is_active = false`) dan mengembalikan `{ "data": { "deactivated": true, ... } }`.
+- **`GET /api/admin/master-data/regions?districtId=`**: Daftar 12 kecamatan & 172 desa/kelurahan Pacitan (baca-saja).
+- **`GET /api/admin/audit-logs?actorId=&action=&entity=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&page=1&limit=25`**: Daftar audit log baca-saja terpaginasi beserta opsi filter `actions` dan `actors`.

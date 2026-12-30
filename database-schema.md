@@ -414,3 +414,15 @@ Aturan yang berlaku pada tabel tersebut tanpa perubahan skema:
 2. **Status konten** memakai `status` bertipe teks dengan nilai `draft` atau `published`; hanya `published` yang dikembalikan endpoint publik.
 3. **Slug unik** dijaga indeks unik yang sudah ada; server memeriksa lebih dulu dan membalas `409 SLUG_TAKEN`.
 4. **Kunci media** (`cover_key`, `photo_key`, `file_key`, `logo_key`) menyimpan `public_id` Cloudinary, URL absolut (mis. Google Drive), atau path statis `/docs/...`. Tidak ada kolom baru.
+
+---
+
+## Catatan Fase 4B — Tanpa Migrasi Baru & Skrip Cleanup Dummy
+
+Panel admin Fase 4B **tidak menambah migrasi database**; seluruh agregasi statistik, manajemen anggota, peran, ekspor, master data, dan audit log memanfaatkan 17 tabel dan indeks unik yang sudah terpasang (`0000`–`0002`).
+
+- **Nonaktifkan data master terpakai:** Operasi hapus pada `universities`, `study_programs`, dan `industries` memeriksa relasi pada `member_profiles`, `study_programs`, `programs`, dan `alumni_details`. Bila sedang digunakan, kolom `is_active` diubah menjadi `false` alih-alih menghapus baris.
+- **Pembersihan data anggota dummy (`db/cleanup-dummy.js`):**
+  - Target ketat: hanya baris `users` dengan `clerk_user_id LIKE 'user_dummy_%'`.
+  - Default **dry-run** (`node db/cleanup-dummy.js`): hanya menampilkan daftar akun dummy yang akan terdampak tanpa menyentuh database.
+  - Eksekusi hapus hanya berjalan dengan flag eksplisit `node db/cleanup-dummy.js --confirm` (melepas referensi `approved_by` dan `audit_logs.actor_id` sebelum menghapus baris `users` agar tidak gagal FK).

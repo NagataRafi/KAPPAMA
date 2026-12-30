@@ -25,6 +25,7 @@ import {
   AUTH_ERROR_MESSAGES,
   type AuthErrorCode,
 } from './lib/clerk-auth';
+import { registerAdmin4bRoutes } from './lib/admin-4b-routes';
 
 export interface Env {
   // Database
@@ -294,6 +295,21 @@ async function contentAdminGate(c: Context<{ Bindings: Env }>): Promise<AdminGat
   return { user: auth.user };
 }
 
+/** Deny by default: tanpa sesi 401, selain Super Admin 403. */
+async function superAdminGate(c: Context<{ Bindings: Env }>): Promise<AdminGate> {
+  const auth = await getAuth(c);
+  if (!auth.ok) return { response: authErrorResponse(c, auth) };
+  if (auth.user.role !== 'super_admin') {
+    return {
+      response: c.json(
+        { error: { code: 'FORBIDDEN', message: 'Akses ditolak. Fitur ini khusus Super Admin.' } },
+        403
+      ),
+    };
+  }
+  return { user: auth.user };
+}
+
 function validationError(c: Context<{ Bindings: Env }>, message: string, details?: unknown) {
   return c.json(
     {
@@ -336,7 +352,7 @@ async function deleteStoredAsset(c: Context<{ Bindings: Env }>, key: string | nu
 
 async function writeAudit(
   sql: NeonQueryFunction<false, false>,
-  actorId: string,
+  actorId: string | null,
   action: string,
   entity: string,
   entityId: string | null,
@@ -373,7 +389,7 @@ app.get('/health', async (c) => {
   return c.json({
     status: 'ok',
     app: 'kappama-backend',
-    version: '0.5.0',
+    version: '0.6.0',
     timestamp: new Date().toISOString(),
     database: {
       status: dbStatus,
@@ -1089,8 +1105,13 @@ app.get('/admin/approvals', async (c) => {
   }
   const config = resolveConfig(c.env);
   const sql = neon(config.databaseUrl!);
+  const search = c.req.query('search')?.trim() || '';
+  const memberType = c.req.query('memberType') || 'all';
+  const universityId = c.req.query('universityId') || null;
+  const districtId = c.req.query('districtId') || null;
+  const typeFilter = memberType === 'active' || memberType === 'alumni' ? memberType : null;
 
-  // Periksa anggota pending
+  // Periksa anggota pending (alamat detail tidak dikembalikan pada daftar; lihat /admin/members/:id)
   const pendingRows = await sql`
     SELECT
       m.id,
@@ -1103,7 +1124,10 @@ app.get('/admin/approvals', async (c) => {
       m.submitted_at,
       m.status,
       univ.name as university_name,
+      m.university_other,
       sp.name as study_program_name,
+      sp.degree_level as study_program_degree,
+      m.study_program_other,
       dist.name as district_name,
       vil.name as village_name
     FROM member_profiles m
@@ -1113,6 +1137,10 @@ app.get('/admin/approvals', async (c) => {
     LEFT JOIN districts dist ON m.district_id = dist.id
     LEFT JOIN villages vil ON m.village_id = vil.id
     WHERE m.status = 'pending' AND m.deleted_at IS NULL
+      ${typeFilter ? sql`AND m.member_type = ${typeFilter}` : sql``}
+      ${universityId ? sql`AND m.university_id = ${universityId}` : sql``}
+      ${districtId ? sql`AND m.district_id = ${districtId}` : sql``}
+      ${search ? sql`AND (m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'})` : sql``}
     ORDER BY m.submitted_at ASC
   `;
 
@@ -1126,6 +1154,9 @@ app.get('/admin/approvals', async (c) => {
         SET status = 'active', approved_at = NOW(), approval_type = 'auto', updated_at = NOW()
         WHERE id = ${r.id}
       `;
+      await writeAudit(sql, null, 'MEMBER_AUTO_APPROVED', 'member_profiles', r.id as string, {
+        type: 'auto',
+      });
     } else {
       evaluated.push({
         ...r,
@@ -1216,12 +1247,41 @@ app.post('/admin/members/:id/suspend', async (c) => {
   const authUser = auth.user;
 
   const id = c.req.param('id');
+  const rawBody = await c.req.json().catch(() => null);
+  let reason: string | null = null;
+  if (rawBody && typeof rawBody === 'object' && 'reason' in rawBody) {
+    const trimmed = typeof (rawBody as { reason?: unknown }).reason === 'string'
+      ? (rawBody as { reason: string }).reason.trim()
+      : '';
+    if (trimmed.length < 3) {
+      return validationError(c, 'Alasan penangguhan minimal 3 karakter');
+    }
+    reason = trimmed.slice(0, 500);
+  }
+
   const config = resolveConfig(c.env);
   const sql = neon(config.databaseUrl!);
 
+  // Admin Konten tidak boleh menangguhkan Super Admin
+  const targetRoleRows = await sql`
+    SELECT u.role AS target_role
+    FROM member_profiles m
+    JOIN users u ON m.user_id = u.id
+    WHERE m.id = ${id} AND m.deleted_at IS NULL
+    LIMIT 1
+  `;
+  if (targetRoleRows[0]?.target_role === 'super_admin' && authUser.role !== 'super_admin') {
+    return c.json(
+      { error: { code: 'FORBIDDEN', message: 'Admin Konten tidak diizinkan menangguhkan Super Admin.' } },
+      403
+    );
+  }
+
   const result = await sql`
     UPDATE member_profiles
-    SET status = 'suspended', updated_at = NOW()
+    SET status = 'suspended',
+        rejection_reason = COALESCE(${reason}, rejection_reason),
+        updated_at = NOW()
     WHERE id = ${id} AND status IN ('active', 'pending')
     RETURNING id, status
   `;
@@ -1235,7 +1295,7 @@ app.post('/admin/members/:id/suspend', async (c) => {
 
   await sql`
     INSERT INTO audit_logs (actor_id, action, entity, entity_id, metadata)
-    VALUES (${authUser.id}, 'MEMBER_SUSPENDED', 'member_profiles', ${id}, ${JSON.stringify({ to: 'suspended' })})
+    VALUES (${authUser.id}, 'MEMBER_SUSPENDED', 'member_profiles', ${id}, ${JSON.stringify({ to: 'suspended', reasonProvided: Boolean(reason) })})
   `;
 
   return c.json({ data: { message: 'Anggota berhasil ditangguhkan' } });
@@ -1251,12 +1311,39 @@ app.post('/admin/members/:id/restore', async (c) => {
   const authUser = auth.user;
 
   const id = c.req.param('id');
+  const rawBody = await c.req.json().catch(() => null);
+  let reason: string | null = null;
+  if (rawBody && typeof rawBody === 'object' && 'reason' in rawBody) {
+    const trimmed = typeof (rawBody as { reason?: unknown }).reason === 'string'
+      ? (rawBody as { reason: string }).reason.trim()
+      : '';
+    if (trimmed.length < 3) {
+      return validationError(c, 'Alasan pemulihan minimal 3 karakter');
+    }
+    reason = trimmed.slice(0, 500);
+  }
+
   const config = resolveConfig(c.env);
   const sql = neon(config.databaseUrl!);
 
+  const targetRoleRows = await sql`
+    SELECT u.role AS target_role
+    FROM member_profiles m
+    JOIN users u ON m.user_id = u.id
+    WHERE m.id = ${id} AND m.deleted_at IS NULL
+    LIMIT 1
+  `;
+  if (targetRoleRows[0]?.target_role === 'super_admin' && authUser.role !== 'super_admin') {
+    return c.json(
+      { error: { code: 'FORBIDDEN', message: 'Admin Konten tidak diizinkan memulihkan Super Admin.' } },
+      403
+    );
+  }
+
   const result = await sql`
     UPDATE member_profiles
-    SET status = 'active', approved_by = ${authUser.id}, approved_at = NOW(), approval_type = 'manual', updated_at = NOW()
+    SET status = 'active', approved_by = ${authUser.id}, approved_at = NOW(), approval_type = 'manual',
+        rejection_reason = NULL, updated_at = NOW()
     WHERE id = ${id} AND status = 'suspended'
     RETURNING id, status
   `;
@@ -1270,7 +1357,7 @@ app.post('/admin/members/:id/restore', async (c) => {
 
   await sql`
     INSERT INTO audit_logs (actor_id, action, entity, entity_id, metadata)
-    VALUES (${authUser.id}, 'MEMBER_RESTORED', 'member_profiles', ${id}, ${JSON.stringify({ to: 'active' })})
+    VALUES (${authUser.id}, 'MEMBER_RESTORED', 'member_profiles', ${id}, ${JSON.stringify({ to: 'active', reasonProvided: Boolean(reason) })})
   `;
 
   return c.json({ data: { message: 'Anggota berhasil dipulihkan' } });
@@ -2600,6 +2687,15 @@ app.delete('/admin/content/album-media/:id', async (c) => {
   await deleteStoredAsset(c, rows[0].file_key ?? null);
   await writeAudit(sql, gate.user.id, 'CONTENT_ALBUM_MEDIA_DELETED', 'album_media', id);
   return c.json({ data: { message: 'Media dihapus' } });
+});
+
+// Daftarkan seluruh endpoint Panel Admin Fase 4B sebelum fallback 404.
+registerAdmin4bRoutes(app, {
+  contentAdminGate,
+  superAdminGate,
+  getDatabaseUrl: (env) => resolveConfig(env).databaseUrl,
+  validationError,
+  writeAudit,
 });
 
 // Fallback untuk route API yang belum diimplementasikan

@@ -7,6 +7,11 @@ import {
   Images,
   Building2,
   Users,
+  UserCog,
+  ShieldCheck,
+  Database,
+  Download,
+  ScrollText,
   FileText,
   Menu,
   X,
@@ -16,9 +21,18 @@ import {
 import { useAppAuth } from '../auth/AuthContext';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 
-const MENU = [
+interface MenuItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+  superAdminOnly?: boolean;
+}
+
+const SHARED_MENU: MenuItem[] = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/persetujuan', label: 'Persetujuan Anggota', icon: Clock },
+  { to: '/admin/anggota', label: 'Manajemen Anggota', icon: UserCog },
   { to: '/admin/program-kerja', label: 'Program Kerja', icon: CalendarDays },
   { to: '/admin/galeri', label: 'Galeri & Album', icon: Images },
   { to: '/admin/profil-organisasi', label: 'Profil Organisasi', icon: Building2 },
@@ -26,14 +40,26 @@ const MENU = [
   { to: '/admin/ad-art', label: 'AD/ART', icon: FileText },
 ];
 
+const SUPER_ADMIN_MENU: MenuItem[] = [
+  { to: '/admin/peran', label: 'Manajemen Peran', icon: ShieldCheck, superAdminOnly: true },
+  { to: '/admin/master-data', label: 'Master Data', icon: Database, superAdminOnly: true },
+  { to: '/admin/ekspor', label: 'Ekspor Data', icon: Download, superAdminOnly: true },
+  { to: '/admin/audit-log', label: 'Audit Log', icon: ScrollText, superAdminOnly: true },
+];
+
 const LABELS: Record<string, string> = {
   admin: 'Panel Pengurus',
   persetujuan: 'Persetujuan Anggota',
+  anggota: 'Manajemen Anggota',
   'program-kerja': 'Program Kerja',
   galeri: 'Galeri',
   'profil-organisasi': 'Profil Organisasi',
   struktur: 'Struktur & Periode',
   'ad-art': 'AD/ART',
+  peran: 'Manajemen Peran',
+  'master-data': 'Master Data',
+  ekspor: 'Ekspor Data',
+  'audit-log': 'Audit Log',
 };
 
 export function AdminLayout() {
@@ -42,6 +68,7 @@ export function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isAdmin = role === 'super_admin' || role === 'content_admin';
+  const isSuperAdmin = role === 'super_admin';
 
   if (isLoadingProfile) {
     return (
@@ -74,6 +101,13 @@ export function AdminLayout() {
     to: `/${segments.slice(0, index + 1).join('/')}`,
   }));
 
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+      isActive
+        ? 'bg-[#D97706] text-white shadow-sm'
+        : 'text-slate-200 hover:bg-white/10 hover:text-white'
+    }`;
+
   return (
     <div className="bg-[#F8FAFC] min-h-screen">
       {/* Header mobile */}
@@ -99,29 +133,43 @@ export function AdminLayout() {
         >
           <div className="hidden lg:block px-5 py-6 border-b border-slate-700/60">
             <span className="block text-[11px] uppercase tracking-widest text-amber-400 font-extrabold">
-              Panel Pengurus
+              {isSuperAdmin ? 'Super Admin' : 'Admin Konten'}
             </span>
             <span className="block text-lg font-extrabold">KAPPAMA</span>
           </div>
           <nav aria-label="Navigasi panel pengurus" className="p-3 space-y-1">
-            {MENU.map((item) => (
+            {SHARED_MENU.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 onClick={() => setMenuOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-[#D97706] text-white shadow-sm'
-                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
-                  }`
-                }
+                className={navLinkClass}
               >
-                <item.icon className="w-4 h-4" aria-hidden="true" />
+                <item.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             ))}
+
+            {isSuperAdmin && (
+              <div className="pt-3 mt-3 border-t border-slate-700/70 space-y-1">
+                <span className="block px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-300/90">
+                  Khusus Super Admin
+                </span>
+                {SUPER_ADMIN_MENU.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMenuOpen(false)}
+                    className={navLinkClass}
+                  >
+                    <item.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            )}
+
             <Link
               to="/"
               className="flex items-center gap-2.5 px-3.5 py-2.5 mt-4 rounded-xl text-xs font-semibold text-slate-300 border border-slate-700/70 hover:bg-white/10"

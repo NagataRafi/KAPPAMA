@@ -5,6 +5,27 @@ Format ini mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 
 ---
 
+## [0.6.0] - 2026-12-30
+
+### Ditambahkan
+- **Panel Admin Fase 4B** (`functions/lib/admin-4b-routes.ts`, `shared/schema/admin-schema.ts`, `shared/utils/export-builder.ts`, `src/services/admin-api.ts`):
+  - **Antrean Persetujuan (`/admin/persetujuan`):** pencarian, filter tipe/kampus/kecamatan, modal detail pendaftar (mencatat `ADMIN_VIEWED_ADDRESS_DETAIL`), dan aksi massal (`POST /api/admin/approvals/bulk`) dengan konfirmasi & alasan wajib untuk penolakan. Tetap memakai `getEffectiveStatus()` sebagai satu-satunya sumber status 24 jam.
+  - **Manajemen Anggota (`/admin/anggota`):** daftar terpaginasi + filter (status, aktif/alumni, kampus, angkatan, kecamatan, pencarian), sunting data lengkap anggota mana pun (`PUT /api/admin/members/:id`) dengan validasi unik `username` & `whatsapp`, suspend dan pulihkan dengan alasan wajib di UI, proteksi agar `content_admin` tidak dapat menyunting/menangguhkan `super_admin`, serta audit `MEMBER_UPDATED` (hanya nama kolom berubah, tanpa nilai PII).
+  - **Manajemen Peran (`/admin/peran`, khusus Super Admin):** daftar pengguna + filter peran/cari (`GET /api/admin/users`), ubah peran dengan dialog konfirmasi dan perlindungan `409 LAST_SUPER_ADMIN`.
+  - **Dashboard Statistik (`/admin`, khusus Super Admin):** endpoint SQL agregat `GET /api/admin/stats` (aktif vs alumni, per kampus, angkatan, 12 kecamatan Pacitan, tren pendaftar 12 bulan, pending) serta komponen grafik aksesibel dengan tombol **Tabel Alternatif** dan tabel `sr-only`.
+  - **Ekspor CSV & XLSX (`/admin/ekspor`, khusus Super Admin):** generator CSV & XLSX tanpa dependensi (`shared/utils/export-builder.ts`), pemilihan kolom berdasar allowlist PRD, proteksi CSV/Formula Injection (`=`, `+`, `-`, `@`, tab, CR), konfirmasi UU PDP, unduhan via header `Authorization` (tanpa token di URL), dan audit `MEMBERS_EXPORTED`.
+  - **Master Data (`/admin/master-data`, khusus Super Admin):** CRUD perguruan tinggi, program studi (unik per kampus & jenjang), bidang industri, serta tampilan baca-saja 12 kecamatan & 172 desa/kelurahan Pacitan. Data yang sedang dipakai dinonaktifkan (`is_active = false`), bukan dihapus.
+  - **Audit Log (`/admin/audit-log`, khusus Super Admin):** tampilan baca-saja terpaginasi dengan filter aktor, aksi, dan rentang tanggal.
+  - **Skrip pembersih akun dummy (`db/cleanup-dummy.js`):** hanya menyasar `clerk_user_id LIKE 'user_dummy_%'`, default dry-run, eksekusi hapus hanya dengan flag `--confirm`.
+- **Unit & Integration Test:** `shared/utils/export-builder.test.ts` (5 test) dan `functions/admin-4b.test.ts` (10 test) mencakup matriks otorisasi 3 peran, proteksi Super Admin dari Admin Konten, `LAST_SUPER_ADMIN`, unik username/WA, anti-formula-injection CSV/XLSX, auto-approve 24 jam pada aksi massal, dan nonaktifkan master data terpakai.
+
+### Diubah
+- `AdminLayout.tsx` memisahkan menu umum (`content_admin` & `super_admin`) dengan bagian khusus `super_admin`, dan rute khusus Super Admin dibungkus `SuperAdminGuard` (selain pemeriksaan ketat di server).
+- Versi `/api/health` naik menjadi `0.6.0`.
+- `roadmap.md`: status Fase 4A dan Fase 4B diperbarui menjadi `Selesai (uji manual pending)`.
+
+---
+
 ## [0.5.1] - 2026-12-30
 
 ### Ditambahkan

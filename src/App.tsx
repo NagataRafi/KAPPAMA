@@ -21,7 +21,13 @@ import { DirektoriPage } from './pages/members/DirektoriPage';
 import { MemberDetailPage } from './pages/members/MemberDetailPage';
 import { ProfilSayaPage } from './pages/members/ProfilSayaPage';
 import { ApprovalsPage } from './pages/admin/ApprovalsPage';
+import { AnggotaAdminPage } from './pages/admin/AnggotaAdminPage';
+import { PeranAdminPage } from './pages/admin/PeranAdminPage';
+import { EksporAdminPage } from './pages/admin/EksporAdminPage';
+import { MasterDataAdminPage } from './pages/admin/MasterDataAdminPage';
+import { AuditLogAdminPage } from './pages/admin/AuditLogAdminPage';
 import { AdminLayout } from './components/admin/AdminLayout';
+import { SuperAdminGuard } from './components/admin/SuperAdminGuard';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { ProfilOrganisasiPage } from './pages/admin/ProfilOrganisasiPage';
 import { StrukturAdminPage } from './pages/admin/StrukturAdminPage';
@@ -92,6 +98,7 @@ export function App() {
           >
             <Route index element={<AdminDashboardPage />} />
             <Route path="persetujuan" element={<ApprovalsPage />} />
+            <Route path="anggota" element={<AnggotaAdminPage />} />
             <Route path="program-kerja" element={<ProgramKerjaAdminPage />} />
             <Route path="program-kerja/:id" element={<ProgramKerjaFormPage />} />
             <Route path="galeri" element={<GaleriAdminPage />} />
@@ -99,6 +106,38 @@ export function App() {
             <Route path="profil-organisasi" element={<ProfilOrganisasiPage />} />
             <Route path="struktur" element={<StrukturAdminPage />} />
             <Route path="ad-art" element={<AdArtAdminPage />} />
+            <Route
+              path="peran"
+              element={
+                <SuperAdminGuard>
+                  <PeranAdminPage />
+                </SuperAdminGuard>
+              }
+            />
+            <Route
+              path="master-data"
+              element={
+                <SuperAdminGuard>
+                  <MasterDataAdminPage />
+                </SuperAdminGuard>
+              }
+            />
+            <Route
+              path="ekspor"
+              element={
+                <SuperAdminGuard>
+                  <EksporAdminPage />
+                </SuperAdminGuard>
+              }
+            />
+            <Route
+              path="audit-log"
+              element={
+                <SuperAdminGuard>
+                  <AuditLogAdminPage />
+                </SuperAdminGuard>
+              }
+            />
           </Route>
 
           {/* 404 Fallback */}

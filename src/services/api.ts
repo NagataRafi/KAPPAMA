@@ -82,6 +82,49 @@ export async function fetchApi<T>(
   return data as T;
 }
 
+/**
+ * Mengunduh berkas biner (CSV/XLSX) lewat header Authorization (token tidak pernah masuk URL).
+ */
+export async function fetchApiBlob(
+  endpoint: string,
+  options: RequestInit = {},
+  token?: string | null
+): Promise<{ blob: Blob; filename: string }> {
+  let bearer = await resolveToken(token);
+  const doFetch = (authToken: string | null) => {
+    const headers = new Headers(options.headers || {});
+    if (authToken) headers.set('Authorization', `Bearer ${authToken}`);
+    return fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+  };
+
+  let response = await doFetch(bearer);
+  if (response.status === 401) {
+    const fresh = await resolveToken(null);
+    if (fresh && fresh !== bearer) {
+      bearer = fresh;
+      response = await doFetch(bearer);
+    }
+  }
+
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => null)) as {
+      error?: { message?: string; code?: string; details?: unknown };
+    } | null;
+    throw new ApiError(
+      errBody?.error?.message || `Gagal mengunduh berkas (HTTP ${response.status})`,
+      response.status,
+      errBody?.error?.code,
+      errBody?.error?.details
+    );
+  }
+
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || 'ekspor-kappama';
+  const blob = await response.blob();
+  return { blob, filename };
+}
+
 // Master data lookups
 export async function getDistricts() {
   const res = await fetchApi<{ data: Array<{ id: string; name: string }> }>('/lookups/districts');

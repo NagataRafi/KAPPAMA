@@ -171,3 +171,17 @@ Status terakhir: `5 berkas uji, 57 test lulus`.
 - [ ] Tombol hapus selalu memunculkan dialog konfirmasi sebelum eksekusi.
 - [ ] Halaman admin duiji pada 360px dan desktop: sidebar dapat dibuka/tutup di mobile, tidak ada horizontal scroll.
 - [ ] State loading (skeleton), kosong, galat, dan toast sukses tampil pada setiap halaman admin.
+
+---
+
+## 8. Uji Otomatis Panel Admin Lanjutan (Fase 4B)
+
+Berkas uji baru: `shared/utils/export-builder.test.ts` (5 test) dan `functions/admin-4b.test.ts` (10 test).
+
+- [x] **Matriks otorisasi 3 peran:** `member` ditolak `403` di seluruh endpoint Fase 4B; `content_admin` boleh antrean & anggota tetapi `403` di peran, statistik, ekspor, master data, dan audit log; `super_admin` boleh seluruh endpoint.
+- [x] **Proteksi target Super Admin:** `content_admin` ditolak `403` saat mencoba menyunting atau menangguhkan anggota yang berstatus peran `super_admin`.
+- [x] **Validasi unik edit anggota:** `PUT /api/admin/members/:id` menolak `409 USERNAME_TAKEN` dan `409 WHATSAPP_TAKEN`, serta mencatat `MEMBER_UPDATED` hanya berisi nama kolom yang berubah (`changedFields`) tanpa PII.
+- [x] **Perlindungan Super Admin terakhir:** `PUT /api/admin/users/:id/role` mengembalikan `409 LAST_SUPER_ADMIN`.
+- [x] **Aksi massal & auto-approve 24 jam:** tolak massal tanpa alasan `422`; pendaftar yang melewati 24 jam dipromosikan otomatis lewat `getEffectiveStatus()` dan tidak ditimpa oleh penolakan.
+- [x] **Ekspor CSV & XLSX anti-formula-injection:** payload `=`, `+`, `-`, `@`, `\t`, `\r` (termasuk spasi di depan) diawali petik tunggal `'`; kolom dibatasi allowlist PRD; audit `MEMBERS_EXPORTED` tidak memuat data pribadi.
+- [x] **Master data aman:** penghapusan data terpakai menonaktifkan (`is_active = false`), prodi duplikat per `(university_id, name, degree_level)` ditolak `409`.

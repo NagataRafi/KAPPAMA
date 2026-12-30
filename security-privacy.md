@@ -39,11 +39,14 @@ Sebagai organisasi yang memproses data pribadi mahasiswa dan pelajar, KAPPAMA me
 | Aksi | Aktor | Data yang dicatat | Data pribadi yang DILARANG dicatat |
 |---|---|---|---|
 | `ONBOARDING_SUBMITTED` | Pendaftar | tipe anggota, tahun angkatan | nama, WA, alamat, email |
-| `MEMBER_APPROVED` / `MEMBER_REJECTED` | Admin | tipe persetujuan, penanda `reasonProvided` | teks alasan penolakan, nama, WA |
-| `MEMBER_SUSPENDED` / `MEMBER_RESTORED` | Admin | status tujuan | data profil |
+| `MEMBER_APPROVED` / `MEMBER_REJECTED` / `MEMBER_AUTO_APPROVED` | Admin / Sistem | tipe persetujuan (`manual`/`auto`), penanda `bulk`, penanda `reasonProvided` | teks alasan penolakan, nama, WA |
+| `MEMBER_UPDATED` | Admin Konten / Super Admin | daftar nama kolom yang berubah (`changedFields`) | nilai lama/baru data pribadi |
+| `MEMBER_SUSPENDED` / `MEMBER_RESTORED` | Admin Konten / Super Admin | status tujuan, penanda `reasonProvided` | teks alasan, data profil |
 | `USER_ROLE_CHANGED` | Super Admin | peran lama dan baru | email/nama pengguna |
 | `SUPER_ADMIN_BOOTSTRAPPED` | Sistem | sumber bootstrap (`bootstrap_email`) | email bootstrap |
-| `ADMIN_VIEWED_ADDRESS_DETAIL` | Admin | ID profil, nama field (`address_detail`) | isi alamat |
+| `ADMIN_VIEWED_ADDRESS_DETAIL` | Admin | ID profil, nama field (`address_detail`), kanal akses | isi alamat |
+| `MEMBERS_EXPORTED` | Super Admin | format (`csv`/`xlsx`), jumlah baris, daftar kolom, penanda filter | nama, email, WA, kata pencarian |
+| `MASTER_*` | Super Admin | aksi CRUD/nonaktifkan, ID entitas, status aktif | — |
 | `CONTENT_*` (mis. `CONTENT_PROGRAM_CREATED`, `CONTENT_PROGRAM_PUBLISHED`, `CONTENT_ALBUM_DELETED`) | Admin Konten / Super Admin | aksi, ID entitas, status, tipe media | judul/deskripsi lengkap, isi PDF, URL berkas |
 | `CONTENT_BYLAWS_*` | Admin Konten / Super Admin | ID dokumen, status aktif | isi/tembusan PDF |
 
@@ -111,3 +114,16 @@ Cloudinary free dapat menolak **delivery** PDF (kebijakan akun). Bila itu terjad
 2. Atau letakkan berkas di `public/docs/` repositori, lalu isi `/docs/nama-berkas.pdf` (contoh tersedia: `/docs/ad-art-kappama-sample.pdf`).
 
 Kedua jalur tidak menambah layanan berbayar dan tetap ditampilkan pada halaman publik `/ad-art`.
+
+---
+
+## 7. Kontrol Panel Anggota, Peran, Ekspor, & Audit (Fase 4B)
+
+- **Batas peran `content_admin` vs `super_admin`:**
+  - `content_admin` hanya dapat mengelola antrean persetujuan, manajemen anggota non-Super-Admin, dan konten. Permintaan dari `content_admin` ke `/api/admin/users`, `/api/admin/stats`, `/api/admin/exports/*`, `/api/admin/master-data/*`, dan `/api/admin/audit-logs` ditolak `403 FORBIDDEN` di server (UI juga menyembunyikan menu & memasang `SuperAdminGuard`).
+  - `content_admin` ditolak `403 FORBIDDEN` bila mencoba menyunting (`PUT /api/admin/members/:id`), menangguhkan, atau memulihkan akun yang perannya `super_admin`.
+- **Proteksi CSV / Formula Injection pada Ekspor:**
+  - Generator CSV dan XLSX (`shared/utils/export-builder.ts`) menyaring seluruh sel dengan `sanitizeSpreadsheetCell()`: setiap nilai yang diawali `=`, `+`, `-`, `@`, `\t`, atau `\r` (termasuk bila didahului spasi) otomatis diberi prefiks petik tunggal (`'`) agar tidak dieksekusi sebagai rumus oleh Excel, LibreOffice, maupun Google Sheets.
+  - Kolom yang dapat diekspor dibatasi allowlist ketat PRD (`MEMBER_EXPORT_COLUMNS`); kolom internal (`clerk_user_id`, `ip_hash`, dsb.) tidak pernah diekspor.
+  - Token otentikasi dikirim lewat header `Authorization: Bearer` (pengunduhan Blob via `fetchApiBlob`), tidak pernah ditaruh di parameter URL.
+- **Audit Log Baca-Saja:** Endpoint `/api/admin/audit-logs` hanya mendukung `GET` (khusus Super Admin); tidak ada endpoint ubah atau hapus catatan audit.
