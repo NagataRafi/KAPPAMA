@@ -26,6 +26,7 @@ import { PeranAdminPage } from './pages/admin/PeranAdminPage';
 import { EksporAdminPage } from './pages/admin/EksporAdminPage';
 import { MasterDataAdminPage } from './pages/admin/MasterDataAdminPage';
 import { AuditLogAdminPage } from './pages/admin/AuditLogAdminPage';
+import { ImporAdminPage } from './pages/admin/ImporAdminPage';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { SuperAdminGuard } from './components/admin/SuperAdminGuard';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -99,6 +100,7 @@ export function App() {
             <Route index element={<AdminDashboardPage />} />
             <Route path="persetujuan" element={<ApprovalsPage />} />
             <Route path="anggota" element={<AnggotaAdminPage />} />
+            <Route path="impor" element={<ImporAdminPage />} />
             <Route path="program-kerja" element={<ProgramKerjaAdminPage />} />
             <Route path="program-kerja/:id" element={<ProgramKerjaFormPage />} />
             <Route path="galeri" element={<GaleriAdminPage />} />
