@@ -79,6 +79,16 @@ function checkVars(label, targetPath, examplePath, requiredKeys, options = {}) {
     if (requireEmailDisabled && key === 'EMAIL_ENABLED' && val.toLowerCase() !== 'false') {
       console.log(`  - ${key}: MUST_BE_FALSE`);
       ok = false;
+      continue;
+    }
+    if (key.startsWith('VITE_') && /^sk_(?:live|test)_/i.test(val)) {
+      console.log(`  - ${key}: FORBIDDEN_SECRET_KEY_IN_VITE_ENV`);
+      ok = false;
+      continue;
+    }
+    if (key === 'VITE_TURNSTILE_SITE_KEY' && !/^0x[0-9A-Za-z_-]{15,35}$/.test(val)) {
+      console.log(`  - ${key}: INVALID_TURNSTILE_SITEKEY_FORMAT`);
+      ok = false;
     }
   }
 
