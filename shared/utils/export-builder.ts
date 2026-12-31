@@ -228,8 +228,13 @@ function buildZipStore(entries: Array<{ name: string; data: Uint8Array }>): Uint
   return output;
 }
 
-export function buildXlsx(sheetName: string, headers: string[], rows: unknown[][]): Uint8Array {
-  const safeSheet = escapeXml(sheetName.replace(/[\\/*?:[\]]/g, '').slice(0, 31) || 'Anggota');
+export interface XlsxSheetInput {
+  name: string;
+  headers: string[];
+  rows: unknown[][];
+}
+
+function buildWorksheetXml(headers: string[], rows: unknown[][]): string {
   const allRows = [headers, ...rows];
   const sheetRowsXml = allRows
     .map((row, rowIndex) => {
@@ -245,14 +250,44 @@ export function buildXlsx(sheetName: string, headers: string[], rows: unknown[][
     })
     .join('');
 
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    `<sheetData>${sheetRowsXml}</sheetData>` +
+    '</worksheet>'
+  );
+}
+
+/** Membuat berkas XLSX multi-lembar tanpa dependensi eksternal (sel selalu inlineStr + sanitasi formula). */
+export function buildXlsxMultiSheet(sheets: XlsxSheetInput[]): Uint8Array {
+  if (sheets.length === 0) {
+    throw new Error('Minimal satu lembar diperlukan untuk membuat berkas XLSX.');
+  }
+  const usedNames = new Set<string>();
+  const normalized = sheets.map((sheet, index) => {
+    let base = sheet.name.replace(/[\\/*?:[\]]/g, '').trim().slice(0, 31) || `Sheet${index + 1}`;
+    if (usedNames.has(base.toLowerCase())) {
+      const suffix = `_${index + 1}`;
+      base = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    }
+    usedNames.add(base.toLowerCase());
+    return { ...sheet, safeName: escapeXml(base) };
+  });
+
   const encoder = new TextEncoder();
+  const overrides = normalized
+    .map(
+      (_, i) =>
+        `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    )
+    .join('');
   const contentTypes =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    overrides +
     '</Types>';
 
   const rootRels =
@@ -261,29 +296,44 @@ export function buildXlsx(sheetName: string, headers: string[], rows: unknown[][
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
     '</Relationships>';
 
+  const sheetTags = normalized
+    .map((s, i) => `<sheet name="${s.safeName}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join('');
   const workbook =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    `<sheets><sheet name="${safeSheet}" sheetId="1" r:id="rId1"/></sheets>` +
+    `<sheets>${sheetTags}</sheets>` +
     '</workbook>';
 
+  const relTags = normalized
+    .map(
+      (_, i) =>
+        `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+    )
+    .join('');
   const workbookRels =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+    relTags +
     '</Relationships>';
 
-  const worksheet =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    `<sheetData>${sheetRowsXml}</sheetData>` +
-    '</worksheet>';
-
-  return buildZipStore([
+  const entries: Array<{ name: string; data: Uint8Array }> = [
     { name: '[Content_Types].xml', data: encoder.encode(contentTypes) },
     { name: '_rels/.rels', data: encoder.encode(rootRels) },
     { name: 'xl/workbook.xml', data: encoder.encode(workbook) },
     { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(workbookRels) },
-    { name: 'xl/worksheets/sheet1.xml', data: encoder.encode(worksheet) },
-  ]);
+  ];
+
+  normalized.forEach((s, i) => {
+    entries.push({
+      name: `xl/worksheets/sheet${i + 1}.xml`,
+      data: encoder.encode(buildWorksheetXml(s.headers, s.rows)),
+    });
+  });
+
+  return buildZipStore(entries);
+}
+
+export function buildXlsx(sheetName: string, headers: string[], rows: unknown[][]): Uint8Array {
+  return buildXlsxMultiSheet([{ name: sheetName, headers, rows }]);
 }
