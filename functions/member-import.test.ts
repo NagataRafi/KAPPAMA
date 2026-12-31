@@ -76,6 +76,7 @@ const ENV = {
 const AUTH_HEADER = { Authorization: 'Bearer token' };
 const UNI_ID = '11111111-1111-4111-8111-111111111111';
 const PRODI_ID = '22222222-2222-4222-8222-222222222222';
+const IND_ID = '33333333-3333-4333-8333-333333333333';
 
 function loginAs(role: 'member' | 'content_admin' | 'super_admin', id = 'u-admin') {
   auth.state.session = { userId: `clerk_${id}`, sessionId: 'sess' };
@@ -96,6 +97,9 @@ function setupMasterDb(adminUser: ReturnType<typeof loginAs>, existingEmails: st
     if (text.includes('FROM villages')) {
       return [{ id: '35.01.04.1001', district_id: '35.01.04', district_name: 'Pacitan', name: 'Pacitan' }];
     }
+    if (text.includes('FROM industries WHERE is_active = true')) {
+      return [{ id: IND_ID, name: 'Teknologi Informasi' }];
+    }
     if (text.includes('SELECT LOWER(email) AS email FROM users')) {
       return existingEmails.map((email) => ({ email: email.toLowerCase() }));
     }
@@ -103,6 +107,7 @@ function setupMasterDb(adminUser: ReturnType<typeof loginAs>, existingEmails: st
       return existingUsernames.map((username) => ({ username: username.toLowerCase() }));
     }
     if (text.includes('INSERT INTO users')) return [{ id: 'new-user-id' }];
+    if (text.includes('INSERT INTO member_profiles')) return [{ id: 'new-member-id' }];
     return [];
   };
 }
@@ -133,7 +138,7 @@ describe('Impor anggota: otorisasi, template, dan batas keamanan', () => {
     expect((await request('/admin/imports/members', { method: 'POST', headers: AUTH_HEADER })).status).toBe(403);
   });
 
-  it('mengunduh template .xlsx 3 lembar dengan 15 kolom resmi dari master data', async () => {
+  it('mengunduh template .xlsx 3 lembar dengan 22 kolom resmi, 2 contoh, dan referensi alumni/industri', async () => {
     const admin = loginAs('content_admin');
     setupMasterDb(admin);
 
@@ -146,10 +151,15 @@ describe('Impor anggota: otorisasi, template, dan batas keamanan', () => {
     expect(xmlDump).toContain('Data Anggota');
     expect(xmlDump).toContain('Contoh Pengisian');
     expect(xmlDump).toContain('Referensi Master Data');
+    expect(xmlDump).toContain('contoh.aktif@email.id');
+    expect(xmlDump).toContain('contoh.alumni@email.id');
+    expect(xmlDump).toContain('Teknologi Informasi');
+    expect(xmlDump).toContain('Studi Lanjut');
 
     const sheet1 = await parseXlsxBuffer(bytes);
     expect(sheet1).toHaveLength(1);
     expect(sheet1[0]).toEqual([...IMPORT_TEMPLATE_HEADERS]);
+    expect(sheet1[0]).toHaveLength(22);
   });
 
   it('menolak berkas > 2 MB (413) dan > 500 baris (422)', async () => {
@@ -162,7 +172,7 @@ describe('Impor anggota: otorisasi, template, dan batas keamanan', () => {
     expect((await request('/admin/imports/members', { method: 'POST', headers: AUTH_HEADER, body: bigForm })).status).toBe(413);
 
     const header = IMPORT_TEMPLATE_HEADERS.join(',');
-    const lines = [header, ...Array.from({ length: 501 }, (_, i) => `u${i}@example.test,Nama ${i},user_${i},081234567890,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Uji No 1,Tidak,Ya`)];
+    const lines = [header, ...Array.from({ length: 501 }, (_, i) => `u${i}@example.test,Nama ${i},user_${i},081234567890,,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Uji No 1,,,,,,,Tidak,Ya`)];
     const manyForm = new FormData();
     manyForm.append('file', makeCsvFile(lines.join('\n')));
     expect((await request('/admin/imports/members', { method: 'POST', headers: AUTH_HEADER, body: manyForm })).status).toBe(422);
@@ -172,22 +182,28 @@ describe('Impor anggota: otorisasi, template, dan batas keamanan', () => {
 describe('Impor anggota: validasi baris, pratinjau, simpan, dan audit log', () => {
   const HEADER = `Timestamp,${IMPORT_TEMPLATE_HEADERS.join(',')}`;
 
-  it('memvalidasi consent, duplikat, formula injection, WhatsApp 0, preview tanpa DB write, dan commit sebagai pending/member', async () => {
+  it('memvalidasi Anggota Aktif, Alumni (wajib Tahun Lulus & Status Saat Ini), LinkedIn, consent, duplikat, dan formula injection', async () => {
     const admin = loginAs('content_admin');
     setupMasterDb(admin, ['lama@example.test'], ['user_lama']);
 
     const csv = [
       HEADER,
-      // Valid (Google Form Timestamp diabaikan, WA teks 08... terjaga)
-      '2026/12/31,baru@example.test,Anggota Baru,user_baru,081234567890,@ig_baru,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Mawar No 10,Tidak,Ya',
-      // Tanpa persetujuan data -> error/ditolak
-      '2026/12/31,tolak@example.test,Tanpa Izin,user_tolak,081234567891,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Melati No 2,Tidak,Tidak',
-      // Email sudah ada (beda huruf besar) -> skip
-      '2026/12/31,LAMA@example.test,Duplikat Email,user_dup1,081234567892,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 3,Tidak,Ya',
-      // Username sudah ada -> skip
-      '2026/12/31,baru2@example.test,Duplikat Username,USER_LAMA,081234567893,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 4,Tidak,Ya',
-      // Formula injection -> error/ditolak
-      '2026/12/31,evil@example.test,"=HYPERLINK(""http://evil"")",user_evil,081234567894,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 5,Tidak,Ya',
+      // 1. Valid Anggota Aktif (semua kolom alumni kosong, Google Form Timestamp diabaikan, WA teks 08... terjaga)
+      '2026/12/31,baru@example.test,Anggota Baru,user_baru,081234567890,@ig_baru,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Mawar No 10,,,,,,,Tidak,Ya',
+      // 2. Valid Alumni lengkap (disimpan ke alumni_details + LinkedIn)
+      '2026/12/31,alumni.ok@example.test,Alumni Sukses,user_alumni,081234567899,ig_al,https://www.linkedin.com/in/alumni-ok,Alumni,2019,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Diponegoro No 8,2023,Bekerja,Engineer,PT Nusantara,Teknologi Informasi,Kota Malang,Tidak,Ya',
+      // 3. Alumni tanpa Tahun Lulus & Status Saat Ini -> error/ditolak
+      '2026/12/31,alumni.kurang@example.test,Alumni Kurang,user_al_kurang,081234567898,,,Alumni,2019,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Diponegoro No 9,,,,,,,Tidak,Ya',
+      // 4. LinkedIn scheme berbahaya (javascript:) -> error/ditolak
+      '2026/12/31,badlink@example.test,Bad Link,user_badlink,081234567897,,javascript:alert(1),Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Melati No 1,,,,,,,Tidak,Ya',
+      // 5. Tanpa persetujuan data -> error/ditolak
+      '2026/12/31,tolak@example.test,Tanpa Izin,user_tolak,081234567891,,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Melati No 2,,,,,,,Tidak,Tidak',
+      // 6. Email sudah ada (beda huruf besar) -> skip
+      '2026/12/31,LAMA@example.test,Duplikat Email,user_dup1,081234567892,,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 3,,,,,,,Tidak,Ya',
+      // 7. Username sudah ada -> skip
+      '2026/12/31,baru2@example.test,Duplikat Username,USER_LAMA,081234567893,,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 4,,,,,,,Tidak,Ya',
+      // 8. Formula injection -> error/ditolak
+      '2026/12/31,evil@example.test,"=HYPERLINK(""http://evil"")",user_evil,081234567894,,,Anggota Aktif,2024,Polinema,D4,Teknik Informatika,Pacitan,Pacitan,Jl. Kenanga No 5,,,,,,,Tidak,Ya',
     ].join('\n');
 
     const previewForm = new FormData();
@@ -204,12 +220,16 @@ describe('Impor anggota: validasi baris, pratinjau, simpan, dan audit log', () =
       data: {
         ignoredColumns: string[];
         summary: { valid: number; skipped: number; failed: number };
-        rows: Array<{ status: string; preview: { whatsappDisplay: string } }>;
+        rows: Array<{ status: string; errors: string[]; preview: { whatsappDisplay: string; alumniSummary: string; linkedin: string } }>;
       };
     };
     expect(previewBody.data.ignoredColumns).toEqual(['Timestamp']);
-    expect(previewBody.data.summary).toEqual({ valid: 1, imported: 0, skipped: 2, failed: 2 });
+    expect(previewBody.data.summary).toEqual({ valid: 2, imported: 0, skipped: 2, failed: 4 });
     expect(previewBody.data.rows[0].preview.whatsappDisplay).toBe('081234567890');
+    expect(previewBody.data.rows[1].preview.alumniSummary).toContain('Lulus 2023');
+    expect(previewBody.data.rows[1].preview.linkedin).toBe('https://www.linkedin.com/in/alumni-ok');
+    expect(previewBody.data.rows[2].errors.join(' ')).toContain('Tahun Lulus wajib diisi untuk Alumni.');
+    expect(previewBody.data.rows[2].errors.join(' ')).toContain('Status Saat Ini wajib diisi untuk Alumni.');
     expect(db.state.queries.some((q) => q.text.includes('INSERT INTO users'))).toBe(false);
 
     // Commit
@@ -225,22 +245,38 @@ describe('Impor anggota: validasi baris, pratinjau, simpan, dan audit log', () =
     });
     expect(commitRes.status).toBe(200);
     const commitBody = (await commitRes.json()) as { data: { summary: { imported: number; skipped: number; failed: number } } };
-    expect(commitBody.data.summary).toEqual({ valid: 0, imported: 1, skipped: 2, failed: 2 });
+    expect(commitBody.data.summary).toEqual({ valid: 0, imported: 2, skipped: 2, failed: 4 });
 
-    const insertUser = db.state.queries.find((q) => q.text.includes('INSERT INTO users'));
-    expect(insertUser).toBeDefined();
-    expect(String(insertUser!.values[0])).toMatch(/^import:[0-9a-f-]+$/);
-    expect(insertUser!.text).toContain("'member'");
+    const insertUsers = db.state.queries.filter((q) => q.text.includes('INSERT INTO users'));
+    expect(insertUsers).toHaveLength(2);
+    for (const q of insertUsers) {
+      expect(String(q.values[0])).toMatch(/^import:[0-9a-f-]+$/);
+      expect(q.text).toContain("'member'");
+    }
 
-    const insertProfile = db.state.queries.find((q) => q.text.includes('INSERT INTO member_profiles'));
-    expect(insertProfile).toBeDefined();
-    expect(insertProfile!.text).toContain("'pending'");
-    expect(insertProfile!.values).toContain('+6281234567890');
+    const insertProfiles = db.state.queries.filter((q) => q.text.includes('INSERT INTO member_profiles'));
+    expect(insertProfiles).toHaveLength(2);
+    expect(insertProfiles[0].text).toContain("'pending'");
+    expect(insertProfiles[0].values).toContain('+6281234567890');
+    expect(insertProfiles[1].values).toContain('https://www.linkedin.com/in/alumni-ok');
+
+    const insertAlumni = db.state.queries.filter((q) => q.text.includes('INSERT INTO alumni_details'));
+    expect(insertAlumni).toHaveLength(1);
+    expect(insertAlumni[0].values).toEqual([
+      'new-member-id',
+      2023,
+      'working',
+      'Engineer',
+      'PT Nusantara',
+      IND_ID,
+      'Kota Malang',
+    ]);
 
     const audit = db.state.queries.find((q) => JSON.stringify(q.values).includes('MEMBERS_IMPORTED'));
     expect(audit).toBeDefined();
     // Tidak boleh ada PII di metadata audit log
     expect(JSON.stringify(audit!.values)).not.toContain('baru@example.test');
+    expect(JSON.stringify(audit!.values)).not.toContain('alumni.ok@example.test');
     expect(JSON.stringify(audit!.values)).not.toContain('Anggota Baru');
     expect(JSON.stringify(audit!.values)).not.toContain('081234567890');
   });

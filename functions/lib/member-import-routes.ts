@@ -3,17 +3,20 @@ import { neon } from '@neondatabase/serverless';
 import type { NeonQueryFunction } from '@neondatabase/serverless';
 import { buildXlsxMultiSheet } from '../../shared/utils/export-builder';
 import {
+  ALUMNI_STATUS_LABELS,
   IMPORT_TEMPLATE_HEADERS,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
   REQUIRED_IMPORT_FIELDS,
   hasFormulaInjection,
   normalizeImportedWhatsapp,
+  parseAlumniStatus,
   parseCsvText,
   parseMemberType,
   parseTruthyFlag,
   parseXlsxBuffer,
   resolveImportHeader,
+  type AlumniStatusCode,
   type ImportFieldKey,
 } from '../../shared/utils/import-parser';
 import { usernameRegex, whatsappRegex } from '../../shared/schema/member-schema';
@@ -43,6 +46,7 @@ const FIELD_LABELS: Record<ImportFieldKey, string> = {
   username: 'Username',
   whatsapp: 'Nomor WhatsApp',
   instagram: 'Instagram',
+  linkedin: 'LinkedIn',
   memberType: 'Status Keanggotaan',
   cohortYear: 'Tahun Angkatan',
   university: 'Perguruan Tinggi',
@@ -51,6 +55,12 @@ const FIELD_LABELS: Record<ImportFieldKey, string> = {
   district: 'Kecamatan Asal',
   village: 'Desa/Kelurahan',
   addressDetail: 'Alamat Detail',
+  graduationYear: 'Tahun Lulus',
+  currentStatus: 'Status Saat Ini',
+  jobTitle: 'Pekerjaan',
+  organization: 'Instansi',
+  industry: 'Bidang Industri',
+  workCity: 'Kota Kerja',
   hideContact: 'Sembunyikan Kontak',
   consent: 'Persetujuan Data',
 };
@@ -65,11 +75,13 @@ interface NormalizedImportRow {
     fullName: string;
     username: string;
     whatsappDisplay: string;
+    linkedin: string;
     memberTypeLabel: string;
     cohortYear: string;
     university: string;
     studyProgram: string;
     region: string;
+    alumniSummary: string;
     hideContact: boolean;
     consent: boolean;
   };
@@ -79,6 +91,7 @@ interface NormalizedImportRow {
     username: string;
     whatsappNormalized: string;
     instagram: string | null;
+    linkedin: string | null;
     memberType: 'active' | 'alumni';
     cohortYear: number;
     universityId: string;
@@ -87,7 +100,24 @@ interface NormalizedImportRow {
     villageId: string;
     addressDetail: string;
     hideContact: boolean;
+    alumni?: {
+      graduationYear: number;
+      currentStatus: AlumniStatusCode;
+      jobTitle: string | null;
+      organization: string | null;
+      industryId: string | null;
+      workCity: string | null;
+    };
   };
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 function normKey(value: string): string {
@@ -105,7 +135,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
     if ('response' in gate) return gate.response;
 
     const sql = neon(deps.getDatabaseUrl(c.env)!);
-    const [universities, studyPrograms, districts, villages] = await Promise.all([
+    const [universities, studyPrograms, districts, villages, industries] = await Promise.all([
       sql`SELECT id, name, abbreviation FROM universities WHERE is_active = true ORDER BY name ASC`,
       sql`
         SELECT sp.id, sp.university_id, u.name AS university_name, sp.degree_level, sp.name
@@ -121,6 +151,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
         JOIN districts d ON v.district_id = d.id
         ORDER BY d.name ASC, v.name ASC
       `,
+      sql`SELECT id, name FROM industries WHERE is_active = true ORDER BY CASE WHEN name = 'Lainnya' THEN 2 ELSE 1 END, name ASC`,
     ]);
 
     const firstUni = (universities[0] as { id?: string; name?: string } | undefined) ?? null;
@@ -133,13 +164,15 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
     const firstVillage = (villages.find(
       (v: Record<string, unknown>) => firstDistrict && v.district_id === firstDistrict.id
     ) ?? villages[0] ?? null) as { name?: string } | null;
+    const firstIndustry = (industries[0] as { name?: string } | undefined) ?? null;
 
-    const exampleRow = [
-      'contoh@email.id',
-      'Contoh Nama Mahasiswa',
-      'contoh_user',
+    const exampleActiveRow = [
+      'contoh.aktif@email.id',
+      'Contoh Mahasiswa Aktif',
+      'contoh_aktif',
       '081234567890',
       'contoh_ig',
+      '',
       'Anggota Aktif',
       '2024',
       firstUni?.name ?? 'Politeknik Negeri Malang',
@@ -148,19 +181,59 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
       firstDistrict?.name ?? 'Pacitan',
       firstVillage?.name ?? 'Pacitan',
       'Dusun Contoh RT 01 RW 02',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'Tidak',
+      'Ya',
+    ];
+
+    const exampleAlumniRow = [
+      'contoh.alumni@email.id',
+      'Contoh Alumni KAPPAMA',
+      'contoh_alumni',
+      '081234567891',
+      'contoh_alumni_ig',
+      'https://www.linkedin.com/in/contoh-alumni',
+      'Alumni',
+      '2019',
+      firstUni?.name ?? 'Politeknik Negeri Malang',
+      firstProdi?.degree_level ?? 'D4',
+      firstProdi?.name ?? 'Teknik Informatika',
+      firstDistrict?.name ?? 'Pacitan',
+      firstVillage?.name ?? 'Pacitan',
+      'Dusun Contoh RT 03 RW 04',
+      '2023',
+      'Bekerja',
+      'Software Engineer',
+      'PT Contoh Nusantara',
+      firstIndustry?.name ?? 'Teknologi Informasi',
+      'Kota Malang',
       'Tidak',
       'Ya',
     ];
 
     const referenceRows: unknown[][] = [
-      ['Opsi Status Keanggotaan', 'Anggota Aktif / Alumni', ''],
-      ['Opsi Sembunyikan Kontak', 'Ya / Tidak', 'Default: Tidak'],
+      ['Opsi Status Keanggotaan', 'Anggota Aktif / Alumni', 'Wajib'],
+      ['Opsi Status Saat Ini (Alumni)', Object.values(ALUMNI_STATUS_LABELS).join(' / '), 'Wajib khusus Alumni; boleh kosong untuk Anggota Aktif.'],
+      ['Tahun Lulus', 'Angka 4 digit (1990–2035)', 'Wajib khusus Alumni; tidak boleh kurang dari Tahun Angkatan.'],
+      ['Opsi Sembunyikan Kontak', 'Ya / Tidak', 'Opsional (default: Tidak)'],
       ['Opsi Persetujuan Data', 'Ya', 'Wajib "Ya" sesuai UU PDP No. 27/2022; baris selain Ya akan ditolak.'],
-      ['Catatan Alumni', 'Kolom alumni_details belum termasuk', 'graduation_year & current_status (wajib di form alumni) dapat dilengkapi pengurus/anggota setelah impor.'],
+      ['LinkedIn', 'URL lengkap https://...', 'Opsional untuk Anggota Aktif dan Alumni.'],
       ['Catatan Nomor WhatsApp', 'Format teks (contoh: 081234567890)', 'Gunakan tanda petik tunggal di Excel jika angka 0 di depan hilang.'],
       ['---', '---', '---'],
-      ['Perguruan Tinggi', 'Singkatan', 'Jenjang - Program Studi'],
+      ['Bidang Industri (Alumni)', 'Opsional', 'Cocokkan persis (tidak peka huruf besar/kecil)'],
     ];
+
+    for (const ind of industries as Array<{ name: string }>) {
+      referenceRows.push(['Bidang Industri', ind.name, '']);
+    }
+
+    referenceRows.push(['---', '---', '---']);
+    referenceRows.push(['Perguruan Tinggi', 'Singkatan', 'Jenjang | Program Studi']);
 
     for (const uni of universities as Array<{ id: string; name: string; abbreviation: string | null }>) {
       const prodis = (studyPrograms as Array<{ university_id: string; degree_level: string | null; name: string }>)
@@ -182,7 +255,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
 
     const bytes = buildXlsxMultiSheet([
       { name: 'Data Anggota', headers: [...IMPORT_TEMPLATE_HEADERS], rows: [] },
-      { name: 'Contoh Pengisian', headers: [...IMPORT_TEMPLATE_HEADERS], rows: [exampleRow] },
+      { name: 'Contoh Pengisian', headers: [...IMPORT_TEMPLATE_HEADERS], rows: [exampleActiveRow, exampleAlumniRow] },
       { name: 'Referensi Master Data', headers: ['Kategori / Kampus', 'Singkatan / Nilai', 'Keterangan / Prodi'], rows: referenceRows },
     ]);
 
@@ -287,15 +360,21 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
     }
 
     const sql = neon(deps.getDatabaseUrl(c.env)!);
-    const [universities, studyPrograms, districts, villages, existingUsers, existingUsernames] =
+    const [universities, studyPrograms, districts, villages, industries, existingUsers, existingUsernames] =
       await Promise.all([
         sql`SELECT id, name, abbreviation FROM universities WHERE is_active = true`,
         sql`SELECT id, university_id, name, degree_level FROM study_programs WHERE is_active = true`,
         sql`SELECT id, name FROM districts`,
         sql`SELECT id, district_id, name FROM villages`,
+        sql`SELECT id, name FROM industries WHERE is_active = true`,
         sql`SELECT LOWER(email) AS email FROM users`,
         sql`SELECT LOWER(username) AS username FROM member_profiles`,
       ]);
+
+    const industryByName = new Map<string, string>();
+    for (const ind of industries as Array<{ id: string; name: string }>) {
+      industryByName.set(normKey(ind.name), ind.id);
+    }
 
     const uniByKey = new Map<string, string>();
     for (const u of universities as Array<{ id: string; name: string; abbreviation: string | null }>) {
@@ -343,6 +422,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
       const rawUsername = getCell(cells, 'username');
       const rawWhatsapp = getCell(cells, 'whatsapp');
       const rawInstagram = getCell(cells, 'instagram');
+      const rawLinkedin = getCell(cells, 'linkedin');
       const rawMemberType = getCell(cells, 'memberType');
       const rawCohortYear = getCell(cells, 'cohortYear');
       const rawUniversity = getCell(cells, 'university');
@@ -351,6 +431,12 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
       const rawDistrict = getCell(cells, 'district');
       const rawVillage = getCell(cells, 'village');
       const rawAddressDetail = getCell(cells, 'addressDetail');
+      const rawGraduationYear = getCell(cells, 'graduationYear');
+      const rawCurrentStatus = getCell(cells, 'currentStatus');
+      const rawJobTitle = getCell(cells, 'jobTitle');
+      const rawOrganization = getCell(cells, 'organization');
+      const rawIndustry = getCell(cells, 'industry');
+      const rawWorkCity = getCell(cells, 'workCity');
       const rawHideContact = getCell(cells, 'hideContact');
       const rawConsent = getCell(cells, 'consent');
 
@@ -359,12 +445,19 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
         ['Email', rawEmail],
         ['Nama Lengkap', rawFullName],
         ['Username', rawUsername],
+        ['LinkedIn', rawLinkedin],
         ['Perguruan Tinggi', rawUniversity],
         ['Jenjang', rawDegree],
         ['Program Studi', rawStudyProgram],
         ['Kecamatan Asal', rawDistrict],
         ['Desa/Kelurahan', rawVillage],
         ['Alamat Detail', rawAddressDetail],
+        ['Tahun Lulus', rawGraduationYear],
+        ['Status Saat Ini', rawCurrentStatus],
+        ['Pekerjaan', rawJobTitle],
+        ['Instansi', rawOrganization],
+        ['Bidang Industri', rawIndustry],
+        ['Kota Kerja', rawWorkCity],
       ];
       for (const [label, val] of textFields) {
         if (hasFormulaInjection(val)) {
@@ -405,10 +498,13 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
       if (igWithoutAt.length > 50) {
         errors.push('Username Instagram maksimal 50 karakter.');
       }
+      if (rawLinkedin) {
+        if (rawLinkedin.length > 255 || !isValidHttpUrl(rawLinkedin)) {
+          errors.push('LinkedIn harus URL valid berawalan https:// atau http:// (maks. 255 karakter).');
+        }
+      }
       if (!memberType) {
         errors.push('Status Keanggotaan harus "Anggota Aktif" atau "Alumni".');
-      } else if (memberType === 'alumni') {
-        warnings.push('Data alumni_details (tahun lulus & status saat ini) belum ada di template; dapat dilengkapi menyusul.');
       }
       if (!Number.isInteger(cohortYear) || cohortYear < 1990 || cohortYear > 2035) {
         errors.push('Tahun Angkatan harus angka 4 digit antara 1990–2035.');
@@ -419,6 +515,72 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
       if (rawHideContact && hideContactFlag === null) {
         errors.push('Sembunyikan Kontak harus "Ya" atau "Tidak".');
       }
+
+      // Validasi kondisional kolom Alumni
+      const hasAnyAlumniField = Boolean(
+        rawGraduationYear || rawCurrentStatus || rawJobTitle || rawOrganization || rawIndustry || rawWorkCity
+      );
+      let graduationYearNum: number | null = null;
+      let currentStatusCode: AlumniStatusCode | null = null;
+      let industryId: string | null = null;
+
+      if (memberType === 'alumni') {
+        if (!rawGraduationYear) {
+          errors.push('Tahun Lulus wajib diisi untuk Alumni.');
+        } else if (!/^\d{4}$/.test(rawGraduationYear)) {
+          errors.push('Tahun Lulus harus angka 4 digit antara 1990–2035.');
+        } else {
+          const parsedGrad = parseInt(rawGraduationYear, 10);
+          if (parsedGrad < 1990 || parsedGrad > 2035) {
+            errors.push('Tahun Lulus harus antara 1990–2035.');
+          } else if (Number.isInteger(cohortYear) && parsedGrad < cohortYear) {
+            errors.push('Tahun Lulus tidak boleh lebih kecil dari Tahun Angkatan.');
+          } else {
+            graduationYearNum = parsedGrad;
+          }
+        }
+
+        if (!rawCurrentStatus) {
+          errors.push('Status Saat Ini wajib diisi untuk Alumni.');
+        } else {
+          currentStatusCode = parseAlumniStatus(rawCurrentStatus);
+          if (!currentStatusCode) {
+            errors.push('Status Saat Ini harus salah satu dari: Bekerja, Wirausaha, Studi Lanjut, Mencari Kerja, Lainnya.');
+          }
+        }
+
+        if (rawJobTitle.length > 150) {
+          errors.push('Pekerjaan maksimal 150 karakter.');
+        }
+        if (rawOrganization.length > 150) {
+          errors.push('Instansi maksimal 150 karakter.');
+        }
+        if (rawWorkCity.length > 100) {
+          errors.push('Kota Kerja maksimal 100 karakter.');
+        }
+        if (rawIndustry) {
+          industryId = industryByName.get(normKey(rawIndustry)) ?? null;
+          if (!industryId) {
+            errors.push('Bidang Industri tidak ditemukan pada master data aktif.');
+          }
+        }
+      } else if (memberType === 'active' && hasAnyAlumniField) {
+        warnings.push('Kolom alumni diabaikan untuk Anggota Aktif.');
+      }
+
+      const alumniSummary =
+        memberType === 'alumni'
+          ? [
+              graduationYearNum ? `Lulus ${graduationYearNum}` : rawGraduationYear,
+              currentStatusCode ? ALUMNI_STATUS_LABELS[currentStatusCode] : rawCurrentStatus,
+              rawJobTitle,
+              rawOrganization,
+              rawIndustry,
+              rawWorkCity,
+            ]
+              .filter(Boolean)
+              .join(' • ')
+          : '';
 
       const universityId = uniByKey.get(normKey(rawUniversity)) ?? null;
       if (!universityId) {
@@ -491,11 +653,13 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
           fullName: rawFullName,
           username,
           whatsappDisplay: wa.display,
+          linkedin: rawLinkedin,
           memberTypeLabel: memberType === 'alumni' ? 'Alumni' : memberType === 'active' ? 'Anggota Aktif' : rawMemberType,
           cohortYear: rawCohortYear,
           university: rawUniversity,
           studyProgram: rawDegree ? `${rawDegree} ${rawStudyProgram}` : rawStudyProgram,
           region: [rawVillage, rawDistrict].filter(Boolean).join(', '),
+          alumniSummary,
           hideContact: hideContactFlag === true,
           consent: consentFlag === true,
         },
@@ -511,6 +675,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
               username,
               whatsappNormalized: wa.normalized,
               instagram: igWithoutAt || null,
+              linkedin: rawLinkedin || null,
               memberType,
               cohortYear,
               universityId,
@@ -519,6 +684,18 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
               villageId,
               addressDetail: rawAddressDetail,
               hideContact: hideContactFlag === true,
+              ...(memberType === 'alumni' &&
+                graduationYearNum !== null &&
+                currentStatusCode !== null && {
+                  alumni: {
+                    graduationYear: graduationYearNum,
+                    currentStatus: currentStatusCode,
+                    jobTitle: rawJobTitle || null,
+                    organization: rawOrganization || null,
+                    industryId,
+                    workCity: rawWorkCity || null,
+                  },
+                }),
             },
           }),
       });
@@ -576,7 +753,7 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
           continue;
         }
 
-        await sql`
+        const profileRows = await sql`
           INSERT INTO member_profiles (
             user_id, full_name, username, whatsapp, instagram, linkedin,
             member_type, cohort_year, university_id, university_other,
@@ -585,13 +762,29 @@ export function registerMemberImportRoutes(app: Hono<any>, deps: MemberImportDep
             consent_at, consent_version, rejection_reason
           ) VALUES (
             ${createdUserId}, ${data.fullName}, ${data.username}, ${data.whatsappNormalized},
-            ${data.instagram}, NULL,
+            ${data.instagram}, ${data.linkedin},
             ${data.memberType}, ${data.cohortYear}, ${data.universityId}, NULL,
             ${data.studyProgramId}, NULL, ${data.districtId}, ${data.villageId},
             ${data.addressDetail}, ${data.hideContact}, 'pending', NOW(),
             NOW(), '2026.1', NULL
           )
+          RETURNING id
         `;
+
+        if (data.memberType === 'alumni' && data.alumni) {
+          const memberId = profileRows[0]?.id;
+          if (!memberId) {
+            throw new Error('Gagal mendapatkan ID profil untuk menyimpan detail alumni.');
+          }
+          await sql`
+            INSERT INTO alumni_details (
+              member_id, graduation_year, current_status, job_title, organization, industry_id, work_city
+            ) VALUES (
+              ${memberId}, ${data.alumni.graduationYear}, ${data.alumni.currentStatus},
+              ${data.alumni.jobTitle}, ${data.alumni.organization}, ${data.alumni.industryId}, ${data.alumni.workCity}
+            )
+          `;
+        }
         row.status = 'imported';
         imported++;
       } catch (err) {

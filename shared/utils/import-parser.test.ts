@@ -4,6 +4,7 @@ import {
   IMPORT_TEMPLATE_HEADERS,
   hasFormulaInjection,
   normalizeImportedWhatsapp,
+  parseAlumniStatus,
   parseCsvText,
   parseMemberType,
   parseTruthyFlag,
@@ -64,6 +65,16 @@ describe('import-parser', () => {
     expect(parseTruthyFlag('')).toBeNull();
     expect(parseMemberType('Anggota Aktif')).toBe('active');
     expect(parseMemberType('Alumni')).toBe('alumni');
+    expect(parseAlumniStatus('Bekerja')).toBe('working');
+    expect(parseAlumniStatus('Wirausaha / Bisnis Mandiri')).toBe('entrepreneur');
+    expect(parseAlumniStatus('Studi Lanjut')).toBe('studying');
+    expect(parseAlumniStatus('Mencari Kerja')).toBe('job_seeking');
+    expect(parseAlumniStatus('Lainnya')).toBe('other');
+    expect(parseAlumniStatus('Tidak Dikenal')).toBeNull();
+    expect(resolveImportHeader('Tahun Lulus')).toBe('graduationYear');
+    expect(resolveImportHeader('Status Saat Ini')).toBe('currentStatus');
+    expect(resolveImportHeader('Bidang Industri')).toBe('industry');
+    expect(resolveImportHeader('LinkedIn')).toBe('linkedin');
   });
 
   it('round-trip XLSX multi-lembar membaca lembar pertama dan menjaga teks WhatsApp', async () => {
@@ -78,14 +89,21 @@ describe('import-parser', () => {
             'nama_uji',
             '081234567890',
             'ig_uji',
-            'Anggota Aktif',
-            '2024',
+            'https://www.linkedin.com/in/nama-uji',
+            'Alumni',
+            '2019',
             'Politeknik Negeri Malang',
             'D4',
             'Teknik Informatika',
             'Pacitan',
             'Pacitan',
             'Jl. Contoh No. 1',
+            '2023',
+            'Bekerja',
+            'Engineer',
+            'PT Contoh',
+            'Teknologi Informasi',
+            'Kota Malang',
             'Tidak',
             'Ya',
           ],
@@ -98,6 +116,8 @@ describe('import-parser', () => {
     const parsed = await parseXlsxBuffer(bytes);
     expect(parsed).toHaveLength(2);
     expect(parsed[0]).toEqual([...IMPORT_TEMPLATE_HEADERS]);
+    expect(parsed[0]).toHaveLength(22);
     expect(parsed[1][3]).toBe('081234567890');
+    expect(parsed[1][14]).toBe('2023');
   });
 });

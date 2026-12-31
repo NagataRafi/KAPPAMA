@@ -26,15 +26,49 @@ interface ImportRowResult {
     fullName: string;
     username: string;
     whatsappDisplay: string;
+    linkedin: string;
     memberTypeLabel: string;
     cohortYear: string;
     university: string;
     studyProgram: string;
     region: string;
+    alumniSummary: string;
     hideContact: boolean;
     consent: boolean;
   };
 }
+
+interface GoogleFormQuestion {
+  title: string;
+  answerType: string;
+  required: string;
+  choices: string;
+}
+
+const GOOGLE_FORM_QUESTIONS: readonly GoogleFormQuestion[] = [
+  { title: 'Email', answerType: 'Jawaban singkat (Validasi Email)', required: 'Wajib', choices: '-' },
+  { title: 'Nama Lengkap', answerType: 'Jawaban singkat', required: 'Wajib', choices: '2–100 karakter' },
+  { title: 'Username', answerType: 'Jawaban singkat', required: 'Wajib', choices: '3–20 karakter (huruf kecil, angka, garis bawah _)' },
+  { title: 'Nomor WhatsApp', answerType: 'Jawaban singkat (Teks)', required: 'Wajib', choices: 'Format 08xxx atau +628xxx (matikan format angka di Sheets agar angka 0 tidak hilang)' },
+  { title: 'Instagram', answerType: 'Jawaban singkat', required: 'Opsional', choices: 'Username Instagram (maks. 50 karakter)' },
+  { title: 'LinkedIn', answerType: 'Jawaban singkat (URL)', required: 'Opsional', choices: 'URL lengkap berawalan https:// atau http://' },
+  { title: 'Status Keanggotaan', answerType: 'Pilihan ganda', required: 'Wajib', choices: 'Anggota Aktif | Alumni' },
+  { title: 'Tahun Angkatan', answerType: 'Jawaban singkat (Angka)', required: 'Wajib', choices: '4 digit (1990–2035)' },
+  { title: 'Perguruan Tinggi', answerType: 'Dropdown', required: 'Wajib', choices: 'Sesuai lembar "Referensi Master Data" pada template .xlsx' },
+  { title: 'Jenjang', answerType: 'Dropdown', required: 'Wajib bila prodi punya >1 jenjang', choices: 'Contoh: D3, D4, S1, S2, S3 (lihat lembar referensi)' },
+  { title: 'Program Studi', answerType: 'Dropdown / Jawaban singkat', required: 'Wajib', choices: 'Sesuai lembar "Referensi Master Data" pada template .xlsx' },
+  { title: 'Kecamatan Asal', answerType: 'Dropdown', required: 'Wajib', choices: '12 kecamatan Pacitan (lihat lembar referensi)' },
+  { title: 'Desa/Kelurahan', answerType: 'Dropdown / Jawaban singkat', required: 'Wajib', choices: '172 desa/kelurahan Pacitan sesuai kecamatan (lihat lembar referensi)' },
+  { title: 'Alamat Detail', answerType: 'Paragraf', required: 'Wajib', choices: '5–255 karakter (dusun/RT/RW/jalan — rahasia UU PDP)' },
+  { title: 'Tahun Lulus', answerType: 'Jawaban singkat (Angka)', required: 'Wajib khusus Alumni', choices: '4 digit (1990–2035, ≥ Tahun Angkatan)' },
+  { title: 'Status Saat Ini', answerType: 'Pilihan ganda / Dropdown', required: 'Wajib khusus Alumni', choices: 'Bekerja | Wirausaha | Studi Lanjut | Mencari Kerja | Lainnya' },
+  { title: 'Pekerjaan', answerType: 'Jawaban singkat', required: 'Opsional (khusus Alumni)', choices: 'Jabatan/profesi (maks. 150 karakter)' },
+  { title: 'Instansi', answerType: 'Jawaban singkat', required: 'Opsional (khusus Alumni)', choices: 'Perusahaan/instansi/kampus lanjut (maks. 150 karakter)' },
+  { title: 'Bidang Industri', answerType: 'Dropdown', required: 'Opsional (khusus Alumni)', choices: 'Sesuai daftar Bidang Industri di lembar "Referensi Master Data"' },
+  { title: 'Kota Kerja', answerType: 'Jawaban singkat', required: 'Opsional (khusus Alumni)', choices: 'Kota tempat bekerja/usaha/studi (maks. 100 karakter)' },
+  { title: 'Sembunyikan Kontak', answerType: 'Pilihan ganda', required: 'Opsional', choices: 'Ya | Tidak (default: Tidak)' },
+  { title: 'Persetujuan Data', answerType: 'Kotak centang / Pilihan ganda', required: 'Wajib', choices: 'Ya (baris selain "Ya" otomatis ditolak sesuai UU PDP No. 27/2022)' },
+] as const;
 
 interface ImportResponse {
   data: {
@@ -175,7 +209,7 @@ export function ImporAdminPage() {
           <li>Baris tanpa persetujuan data (<code>Ya</code>) ditolak. Email atau username yang sudah ada dilewati dan data lama tidak ditimpa.</li>
           <li>Semua data masuk sebagai peran <strong>member</strong> dengan status <strong>menunggu persetujuan</strong>; akun otomatis terhubung saat pemilik email login dengan email terverifikasi.</li>
           <li>Kolom <code>Timestamp</code> dari Google Form diabaikan otomatis. Nomor WhatsApp dibaca sebagai teks agar angka <code>0</code> di depan tidak hilang.</li>
-          <li>Catatan skema: untuk baris <strong>Alumni</strong>, kolom <code>graduation_year</code> dan <code>current_status</code> (tabel <code>alumni_details</code>) belum ada di template 15 kolom sehingga dapat dilengkapi menyusul.</li>
+          <li><strong>Khusus Alumni:</strong> kolom <code>Tahun Lulus</code> dan <code>Status Saat Ini</code> wajib diisi dan disimpan ke tabel <code>alumni_details</code>; kolom alumni lainnya bersifat opsional. Anggota Aktif boleh mengosongkan semua kolom alumni.</li>
         </ul>
       </div>
 
@@ -348,6 +382,16 @@ export function ImporAdminPage() {
                         <td className="px-4 py-3 whitespace-nowrap">
                           <p className="text-slate-700">{row.preview.memberTypeLabel || '-'}</p>
                           <p className="text-slate-500">{row.preview.cohortYear || '-'}</p>
+                          {row.preview.alumniSummary && (
+                            <p className="text-[11px] text-[#0F1E36]/80 mt-0.5 whitespace-normal max-w-[180px]">
+                              {row.preview.alumniSummary}
+                            </p>
+                          )}
+                          {row.preview.linkedin && (
+                            <p className="text-[11px] text-sky-700 truncate max-w-[180px]">
+                              {row.preview.linkedin}
+                            </p>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <p className="text-slate-700">{row.preview.university || '-'}</p>
@@ -378,6 +422,52 @@ export function ImporAdminPage() {
           </div>
         </div>
       )}
+
+      {/* Panduan Pertanyaan Google Form */}
+      <section className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="p-6 sm:p-8 border-b border-slate-100 space-y-1">
+          <h2 className="text-lg font-extrabold text-[#0F1E36]">Daftar Pertanyaan Google Form (22 Kolom)</h2>
+          <p className="text-xs text-slate-600">
+            Gunakan judul pertanyaan persis seperti tabel di bawah agar ekspor CSV/XLSX Google Form langsung terbaca otomatis (kolom <code>Timestamp</code> diabaikan). Daftar kampus, prodi, wilayah, dan bidang industri lengkap tersedia di lembar <strong>Referensi Master Data</strong> pada template <code>.xlsx</code>.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-600 border-b border-slate-100">
+              <tr>
+                <th className="px-4 py-3 font-bold">#</th>
+                <th className="px-4 py-3 font-bold">Judul Pertanyaan (Persis)</th>
+                <th className="px-4 py-3 font-bold">Tipe Jawaban</th>
+                <th className="px-4 py-3 font-bold">Status Wajib</th>
+                <th className="px-4 py-3 font-bold">Pilihan / Ketentuan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {GOOGLE_FORM_QUESTIONS.map((q, idx) => (
+                <tr key={q.title} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-2.5 font-mono text-slate-400">{idx + 1}</td>
+                  <td className="px-4 py-2.5 font-semibold text-[#0F1E36] whitespace-nowrap">{q.title}</td>
+                  <td className="px-4 py-2.5 text-slate-700 whitespace-nowrap">{q.answerType}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        q.required === 'Wajib'
+                          ? 'bg-rose-50 text-rose-700'
+                          : q.required.includes('khusus Alumni') && q.required.startsWith('Wajib')
+                            ? 'bg-amber-50 text-amber-800'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {q.required}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-slate-600">{q.choices}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

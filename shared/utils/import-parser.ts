@@ -17,6 +17,7 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Username',
   'Nomor WhatsApp',
   'Instagram',
+  'LinkedIn',
   'Status Keanggotaan',
   'Tahun Angkatan',
   'Perguruan Tinggi',
@@ -25,6 +26,12 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Kecamatan Asal',
   'Desa/Kelurahan',
   'Alamat Detail',
+  'Tahun Lulus',
+  'Status Saat Ini',
+  'Pekerjaan',
+  'Instansi',
+  'Bidang Industri',
+  'Kota Kerja',
   'Sembunyikan Kontak',
   'Persetujuan Data',
 ] as const;
@@ -35,6 +42,7 @@ export type ImportFieldKey =
   | 'username'
   | 'whatsapp'
   | 'instagram'
+  | 'linkedin'
   | 'memberType'
   | 'cohortYear'
   | 'university'
@@ -43,8 +51,24 @@ export type ImportFieldKey =
   | 'district'
   | 'village'
   | 'addressDetail'
+  | 'graduationYear'
+  | 'currentStatus'
+  | 'jobTitle'
+  | 'organization'
+  | 'industry'
+  | 'workCity'
   | 'hideContact'
   | 'consent';
+
+export type AlumniStatusCode = 'working' | 'entrepreneur' | 'studying' | 'job_seeking' | 'other';
+
+export const ALUMNI_STATUS_LABELS: Record<AlumniStatusCode, string> = {
+  working: 'Bekerja',
+  entrepreneur: 'Wirausaha',
+  studying: 'Studi Lanjut',
+  job_seeking: 'Mencari Kerja',
+  other: 'Lainnya',
+};
 
 export const REQUIRED_IMPORT_FIELDS: readonly ImportFieldKey[] = [
   'email',
@@ -88,6 +112,10 @@ const HEADER_ALIASES: Record<string, ImportFieldKey | 'ignore'> = {
   instagram: 'instagram',
   'akun instagram': 'instagram',
   'username instagram': 'instagram',
+  linkedin: 'linkedin',
+  'url linkedin': 'linkedin',
+  'profil linkedin': 'linkedin',
+  'akun linkedin': 'linkedin',
   'status keanggotaan': 'memberType',
   'tipe anggota': 'memberType',
   'tipe keanggotaan': 'memberType',
@@ -112,6 +140,20 @@ const HEADER_ALIASES: Record<string, ImportFieldKey | 'ignore'> = {
   'alamat detail': 'addressDetail',
   'detail alamat': 'addressDetail',
   'alamat lengkap': 'addressDetail',
+  'tahun lulus': 'graduationYear',
+  'status saat ini': 'currentStatus',
+  'status alumni': 'currentStatus',
+  'status pekerjaan': 'currentStatus',
+  pekerjaan: 'jobTitle',
+  jabatan: 'jobTitle',
+  'jabatan posisi': 'jobTitle',
+  instansi: 'organization',
+  perusahaan: 'organization',
+  'instansi perusahaan': 'organization',
+  'bidang industri': 'industry',
+  industri: 'industry',
+  'kota kerja': 'workCity',
+  'kota domisili kerja': 'workCity',
   'sembunyikan kontak': 'hideContact',
   'privasi kontak': 'hideContact',
   'persetujuan data': 'consent',
@@ -173,6 +215,27 @@ export function parseMemberType(raw: string): 'active' | 'alumni' | null {
     return 'active';
   }
   if (['alumni', 'lulus', 'lulusan'].includes(norm)) return 'alumni';
+  return null;
+}
+
+export function parseAlumniStatus(raw: string): AlumniStatusCode | null {
+  const norm = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!norm) return null;
+  if (['working', 'bekerja', 'bekerja karyawan profesional', 'karyawan', 'profesional'].includes(norm)) {
+    return 'working';
+  }
+  if (['entrepreneur', 'wirausaha', 'wirausaha bisnis mandiri', 'pengusaha', 'bisnis'].includes(norm)) {
+    return 'entrepreneur';
+  }
+  if (['studying', 'studi lanjut', 'studi lanjut s2 s3 spesialis', 'kuliah', 'kuliah lanjut'].includes(norm)) {
+    return 'studying';
+  }
+  if (['job seeking', 'mencari kerja', 'fresh graduate'].includes(norm)) {
+    return 'job_seeking';
+  }
+  if (['other', 'lainnya', 'lain lain'].includes(norm)) {
+    return 'other';
+  }
   return null;
 }
 
