@@ -38,6 +38,7 @@ export function StrukturPage() {
   }, [load]);
 
   const activePeriod = periods.find((period) => period.id === selectedPeriodId) ?? null;
+  const visibleLeaders = leaders.filter((leader) => !/^\[placeholder\b/i.test(leader.name.trim()));
 
   if (loading) {
     return (
@@ -119,13 +120,13 @@ export function StrukturPage() {
               </p>
             </div>
 
-            {leaders.length === 0 ? (
+            {visibleLeaders.length === 0 ? (
               <p className="text-center text-sm text-slate-500">
                 Belum ada data pengurus untuk periode ini.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {leaders.map((leader) => (
+                {visibleLeaders.map((leader) => (
                   <div
                     key={leader.id}
                     className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md transition-all text-center flex flex-col items-center group"

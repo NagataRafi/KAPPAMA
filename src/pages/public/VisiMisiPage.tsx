@@ -72,7 +72,7 @@ export function VisiMisiPage() {
 
               <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/60">
                 <p className="text-base sm:text-lg font-bold text-[#0F1E36] leading-relaxed text-center sm:text-left whitespace-pre-line">
-                  {org?.visionText ? `\u201c${org.visionText}\u201d` : '[Placeholder - Menunggu Teks Resmi Pengurus]'}
+                  {org?.visionText ? `\u201c${org.visionText}\u201d` : 'Visi organisasi belum tersedia.'}
                 </p>
               </div>
             </section>
@@ -104,7 +104,7 @@ export function VisiMisiPage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs sm:text-sm text-slate-600">[Placeholder - Menunggu Teks Resmi Pengurus]</p>
+                <p className="text-xs sm:text-sm text-slate-600">Misi organisasi belum tersedia.</p>
               )}
             </section>
           </>

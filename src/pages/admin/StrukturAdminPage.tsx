@@ -437,7 +437,7 @@ export function StrukturAdminPage() {
                   value={leaderForm.name}
                   onChange={(event) => setLeaderForm({ ...leaderForm, name: event.target.value })}
                   className={inputClass}
-                  placeholder="[Placeholder - Nama Pengurus]"
+                  placeholder="Nama lengkap pengurus"
                 />
               </Field>
               <Field label="Kampus / program studi (opsional)" htmlFor="leader-campus">

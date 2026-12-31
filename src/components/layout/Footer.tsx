@@ -1,6 +1,11 @@
 import { Link } from 'react-router-dom';
-import { Mail, Instagram, MapPin } from 'lucide-react';
+import { Mail, Instagram, Linkedin, MapPin } from 'lucide-react';
 import { BatikOrnament } from '../common/BatikOrnament';
+
+const SECRETARIAT_ADDRESS =
+  'Gedung AH, Politeknik Negeri Malang, Jl. Soekarno Hatta No. 9, Lowokwaru, Kota Malang 65141';
+const SECRETARIAT_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=Gedung+AH+Politeknik+Negeri+Malang';
 
 export function Footer() {
   return (
@@ -23,13 +28,22 @@ export function Footer() {
             </p>
             <div className="pt-2 flex items-center gap-4 text-slate-300">
               <a
-                href="https://instagram.com"
+                href="https://www.instagram.com/kappama_malang/?hl=id"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 hover:text-amber-400 flex items-center justify-center transition-all"
                 aria-label="Instagram KAPPAMA"
               >
                 <Instagram className="w-4 h-4" />
+              </a>
+              <a
+                href="https://www.linkedin.com/company/kappama-malang/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 hover:text-amber-400 flex items-center justify-center transition-all"
+                aria-label="LinkedIn KAPPAMA"
+              >
+                <Linkedin className="w-4 h-4" />
               </a>
               <a
                 href="mailto:halo@kappama.org"
@@ -85,7 +99,14 @@ export function Footer() {
             <div className="space-y-2.5 text-xs text-slate-300">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                <span>[Placeholder - Alamat Sekretariat: Kota Malang, Jawa Timur]</span>
+                <a
+                  href={SECRETARIAT_MAPS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-amber-400 transition-colors leading-relaxed"
+                >
+                  {SECRETARIAT_ADDRESS}
+                </a>
               </div>
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-[#D97706] shrink-0" />

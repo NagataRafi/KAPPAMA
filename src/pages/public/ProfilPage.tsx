@@ -5,7 +5,12 @@ import { BatikOrnament } from '../../components/common/BatikOrnament';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 
 const FALLBACK_EMAIL = 'kappama.malang@gmail.com';
-const FALLBACK_INSTAGRAM = '@kappama.malang';
+const FALLBACK_INSTAGRAM = '@kappama_malang';
+const INSTAGRAM_URL = 'https://www.instagram.com/kappama_malang/?hl=id';
+const SECRETARIAT_ADDRESS =
+  'Gedung AH, Politeknik Negeri Malang, Jl. Soekarno Hatta No. 9, Lowokwaru, Kota Malang 65141';
+const SECRETARIAT_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=Gedung+AH+Politeknik+Negeri+Malang';
 
 export function ProfilPage() {
   const [org, setOrg] = useState<PublicOrgProfile | null>(null);
@@ -74,7 +79,7 @@ export function ProfilPage() {
                 </div>
               ) : (
                 <p className="p-4 rounded-xl bg-slate-50 text-xs sm:text-sm text-slate-600 leading-relaxed border border-slate-200/60">
-                  [Placeholder - Menunggu Teks Resmi Pengurus]: Profil organisasi belum diisi oleh pengurus.
+                  Profil organisasi belum tersedia.
                 </p>
               )}
             </section>
@@ -110,9 +115,16 @@ export function ProfilPage() {
                   <h3 className="font-bold text-lg">Sekretariat & Kontak</h3>
                 </div>
                 <div className="space-y-2 text-xs sm:text-sm text-slate-600">
-                  <p className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#D97706] shrink-0" />
-                    <span>{org?.contactAddress || 'Kota Malang, Jawa Timur'}</span>
+                  <p className="flex items-start gap-2">
+                    <MapPin className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+                    <a
+                      href={SECRETARIAT_MAPS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[#D97706] transition-colors"
+                    >
+                      {org?.contactAddress || SECRETARIAT_ADDRESS}
+                    </a>
                   </p>
                   <p className="flex items-center gap-2">
                     <Mail className="w-4 h-4 text-[#D97706] shrink-0" />
@@ -120,7 +132,14 @@ export function ProfilPage() {
                   </p>
                   <p className="flex items-center gap-2">
                     <Instagram className="w-4 h-4 text-[#D97706] shrink-0" />
-                    <span>{org?.contactInstagram || FALLBACK_INSTAGRAM}</span>
+                    <a
+                      href={INSTAGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[#D97706] transition-colors"
+                    >
+                      {org?.contactInstagram || FALLBACK_INSTAGRAM}
+                    </a>
                   </p>
                 </div>
               </div>

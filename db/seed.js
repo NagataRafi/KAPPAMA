@@ -155,7 +155,7 @@ async function seed() {
         ])},
         'halo@kappama.org',
         '@kappama_malang',
-        'Kota Malang, Jawa Timur'
+        'Gedung AH, Politeknik Negeri Malang, Jl. Soekarno Hatta No. 9, Lowokwaru, Kota Malang 65141'
       )
     `;
   }
