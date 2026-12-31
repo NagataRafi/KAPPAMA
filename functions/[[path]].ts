@@ -204,12 +204,8 @@ async function getAuth(c: Context<{ Bindings: Env }>): Promise<AuthOutcome> {
     `;
 
     if (isBootstrapEmail) {
-      // Pastikan profil anggota Super Admin aktif segera (bukan pending)
-      await sql`
-        INSERT INTO member_profiles (user_id, status, submitted_at, approved_at, approval_type, consent_at, consent_version)
-        VALUES (${userRows[0].id}, 'active', NOW(), NOW(), 'manual', NOW(), '2026.1')
-      `;
-
+      // Tidak menyisipkan member_profiles kosong karena 9 kolom wajib bersifat NOT NULL;
+      // Super Admin akan mengisi profil lengkap lewat /onboarding dan langsung aktif.
       await sql`
         INSERT INTO audit_logs (actor_id, action, entity, entity_id, metadata)
         VALUES (${userRows[0].id}, 'SUPER_ADMIN_BOOTSTRAPPED', 'users', ${userRows[0].id}, ${JSON.stringify({ source: 'bootstrap_email' })})
@@ -223,7 +219,7 @@ async function getAuth(c: Context<{ Bindings: Env }>): Promise<AuthOutcome> {
       RETURNING id, clerk_user_id, email, role
     `;
 
-    // Pastikan profil anggota Super Admin aktif
+    // Pastikan profil anggota Super Admin aktif jika profil sudah pernah dibuat
     const existingProfile = await sql`
       SELECT id FROM member_profiles WHERE user_id = ${userRows[0].id} LIMIT 1
     `;
@@ -232,11 +228,6 @@ async function getAuth(c: Context<{ Bindings: Env }>): Promise<AuthOutcome> {
         UPDATE member_profiles
         SET status = 'active', approved_at = NOW(), approval_type = 'manual', updated_at = NOW()
         WHERE id = ${existingProfile[0].id}
-      `;
-    } else {
-      await sql`
-        INSERT INTO member_profiles (user_id, status, submitted_at, approved_at, approval_type, consent_at, consent_version)
-        VALUES (${userRows[0].id}, 'active', NOW(), NOW(), 'manual', NOW(), '2026.1')
       `;
     }
 
@@ -254,11 +245,6 @@ async function getAuth(c: Context<{ Bindings: Env }>): Promise<AuthOutcome> {
         UPDATE member_profiles
         SET status = 'active', approved_at = NOW(), approval_type = 'manual', updated_at = NOW()
         WHERE id = ${existingProfile[0].id}
-      `;
-    } else {
-      await sql`
-        INSERT INTO member_profiles (user_id, status, submitted_at, approved_at, approval_type, consent_at, consent_version)
-        VALUES (${userRows[0].id}, 'active', NOW(), NOW(), 'manual', NOW(), '2026.1')
       `;
     }
   }
@@ -705,20 +691,24 @@ app.post('/me/onboarding', async (c) => {
     }, 409);
   }
 
-  // Simpan atau update profile
+  // Simpan atau update profile (Super Admin langsung aktif saat melengkapi onboarding)
+  const isSuperAdmin = authUser.role === 'super_admin';
+  const initialStatus = isSuperAdmin ? 'active' : 'pending';
+  const initialApprovalType = isSuperAdmin ? 'manual' : null;
   const profileRows = await sql`
     INSERT INTO member_profiles (
       user_id, full_name, username, whatsapp, instagram, linkedin,
       member_type, cohort_year, university_id, university_other,
       study_program_id, study_program_other, district_id, village_id,
-      address_detail, hide_contact, status, submitted_at,
+      address_detail, hide_contact, status, submitted_at, approved_at, approval_type,
       consent_at, consent_version, rejection_reason
     ) VALUES (
       ${authUser.id}, ${input.fullName}, ${input.username}, ${input.whatsapp},
       ${input.instagram || null}, ${input.linkedin || null},
       ${input.memberType}, ${input.cohortYear}, ${input.universityId}, ${input.universityOther || null},
       ${input.studyProgramId}, ${input.studyProgramOther || null}, ${input.districtId}, ${input.villageId},
-      ${input.addressDetail}, ${input.hideContact}, 'pending', NOW(),
+      ${input.addressDetail}, ${input.hideContact}, ${initialStatus}, NOW(),
+      ${isSuperAdmin ? new Date().toISOString() : null}, ${initialApprovalType},
       NOW(), ${input.consentVersion}, NULL
     )
     ON CONFLICT (user_id) DO UPDATE SET
@@ -737,8 +727,10 @@ app.post('/me/onboarding', async (c) => {
       village_id = EXCLUDED.village_id,
       address_detail = EXCLUDED.address_detail,
       hide_contact = EXCLUDED.hide_contact,
-      status = 'pending',
+      status = ${initialStatus},
       submitted_at = NOW(),
+      approved_at = ${isSuperAdmin ? new Date().toISOString() : null},
+      approval_type = ${initialApprovalType},
       rejection_reason = NULL,
       updated_at = NOW()
     RETURNING id
@@ -1599,6 +1591,7 @@ app.get('/public/programs', async (c) => {
   if (!config.databaseUrl) return c.json({ data: [] });
   const year = parseInt(c.req.query('year') || '') || null;
   const search = c.req.query('search')?.trim() || '';
+  const searchPattern = search ? `%${search}%` : null;
   try {
     const sql = neon(config.databaseUrl);
     const rows = await sql`
@@ -1609,8 +1602,8 @@ app.get('/public/programs', async (c) => {
       FROM programs p
       LEFT JOIN universities u ON p.university_id = u.id
       WHERE p.status = 'published' AND p.deleted_at IS NULL
-        ${year ? sql`AND p.year = ${year}` : sql``}
-        ${search ? sql`AND (p.title ILIKE ${'%' + search + '%'} OR p.summary ILIKE ${'%' + search + '%'})` : sql``}
+        AND (${year}::int IS NULL OR p.year = ${year}::int)
+        AND (${searchPattern}::text IS NULL OR p.title ILIKE ${searchPattern}::text OR p.summary ILIKE ${searchPattern}::text)
       ORDER BY p.year DESC, p.event_date DESC NULLS LAST, p.created_at DESC
       LIMIT 100
     `;
@@ -1673,7 +1666,7 @@ app.get('/public/albums', async (c) => {
         (SELECT COUNT(*)::int FROM album_media am WHERE am.album_id = a.id AND am.media_type = 'youtube') AS video_count
       FROM albums a
       WHERE a.status = 'published' AND a.deleted_at IS NULL
-        ${year ? sql`AND a.year = ${year}` : sql``}
+        AND (${year}::int IS NULL OR a.year = ${year}::int)
       ORDER BY a.year DESC, a.event_date DESC NULLS LAST, a.created_at DESC
       LIMIT 100
     `;
@@ -2696,6 +2689,21 @@ registerAdmin4bRoutes(app, {
   getDatabaseUrl: (env) => resolveConfig(env).databaseUrl,
   validationError,
   writeAudit,
+});
+
+// Tangkap error tak terduga tanpa membocorkan detail baris database/PII ke log atau klien.
+app.onError((err, c) => {
+  const pgCode = (err as { code?: string })?.code;
+  console.error(`[server] error=${err?.name || 'Error'} code=${pgCode || 'UNKNOWN'} path=${c.req.path}`);
+  return c.json(
+    {
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Terjadi gangguan pada server. Silakan coba beberapa saat lagi.',
+      },
+    },
+    500
+  );
 });
 
 // Fallback untuk route API yang belum diimplementasikan

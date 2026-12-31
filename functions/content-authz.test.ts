@@ -229,7 +229,7 @@ describe('Admin konten: validasi unggahan', () => {
 });
 
 describe('Konten publik: draft tidak bocor', () => {
-  it('hanya meminta program berstatus published dan belum dihapus', async () => {
+  it('hanya meminta program berstatus published dan belum dihapus tanpa fragmen sql bersarang', async () => {
     db.state.handler = () => [];
 
     const res = await request('/public/programs');
@@ -238,9 +238,30 @@ describe('Konten publik: draft tidak bocor', () => {
     const query = db.state.queries.map((item) => item.text).join('\n');
     expect(query).toContain("p.status = 'published'");
     expect(query).toContain('p.deleted_at IS NULL');
+    expect(query).toContain('::int IS NULL OR p.year =');
+    expect(query).toContain('::text IS NULL OR p.title ILIKE');
+    const nested = db.state.queries.flatMap((q) => q.values).filter(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    expect(nested).toHaveLength(0);
   });
 
-  it('hanya meminta album berstatus published dan belum dihapus', async () => {
+  it('menerima filter year dan search pada /public/programs tanpa fragmen sql bersarang', async () => {
+    db.state.handler = () => [];
+
+    const res = await request('/public/programs?year=2026&search=makrab');
+    expect(res.status).toBe(200);
+
+    const values = db.state.queries.flatMap((q) => q.values);
+    expect(values).toContain(2026);
+    expect(values).toContain('%makrab%');
+    const nested = values.filter(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    expect(nested).toHaveLength(0);
+  });
+
+  it('hanya meminta album berstatus published dan belum dihapus tanpa fragmen sql bersarang', async () => {
     db.state.handler = () => [];
 
     const res = await request('/public/albums');
@@ -249,6 +270,11 @@ describe('Konten publik: draft tidak bocor', () => {
     const query = db.state.queries.map((item) => item.text).join('\n');
     expect(query).toContain("a.status = 'published'");
     expect(query).toContain('a.deleted_at IS NULL');
+    expect(query).toContain('::int IS NULL OR a.year =');
+    const nested = db.state.queries.flatMap((q) => q.values).filter(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    expect(nested).toHaveLength(0);
   });
 
   it('mengembalikan 404 untuk slug program draf atau tidak ada', async () => {

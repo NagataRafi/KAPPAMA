@@ -512,7 +512,7 @@ describe('Lookups publik', () => {
 });
 
 describe('Bootstrap Super Admin', () => {
-  it('(a) membuat akun Super Admin dengan status active saat email cocok bootstrap', async () => {
+  it('(a) membuat akun Super Admin tanpa menyisipkan member_profiles kosong yang melanggar NOT NULL', async () => {
     loginAs('super_admin', 'boss');
     // boss@example.com cocok BOOTSTRAP_SUPER_ADMIN_EMAIL di ENV
     auth.state.user = { id: 'clerk_boss', email: 'boss@example.com', emailVerified: true };
@@ -521,8 +521,6 @@ describe('Bootstrap Super Admin', () => {
       if (text.includes('FROM users')) return [];
       if (text.includes('INSERT INTO users'))
         return [{ id: 'boss-uuid', clerk_user_id: 'clerk_boss', email: 'boss@example.com', role: 'super_admin' }];
-      if (text.includes('INSERT INTO member_profiles'))
-        return [{ id: 'm-boss', user_id: 'boss-uuid', status: 'active' }];
       return [];
     };
 
@@ -530,11 +528,61 @@ describe('Bootstrap Super Admin', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: { user: { role: string }; status: string } };
     expect(body.data.user.role).toBe('super_admin');
+    expect(body.data.status).toBe('incomplete');
+
+    const insertProfile = db.state.queries.find((q) => q.text.includes('INSERT INTO member_profiles'));
+    expect(insertProfile).toBeUndefined();
+
+    const audit = db.state.queries.find(
+      (q) => q.text.includes('INSERT INTO audit_logs') && q.text.includes('SUPER_ADMIN_BOOTSTRAPPED')
+    );
+    expect(audit).toBeDefined();
+  });
+
+  it('(c) onboarding Super Admin langsung menyimpan status active dan approval_type manual', async () => {
+    loginAs('super_admin', 'boss');
+    auth.state.user = { id: 'clerk_boss', email: 'boss@example.com', emailVerified: true };
+
+    db.state.handler = (text) => {
+      if (text.includes('FROM users'))
+        return [{ id: 'boss-uuid', clerk_user_id: 'clerk_boss', email: 'boss@example.com', role: 'super_admin' }];
+      if (text.includes('FROM member_profiles WHERE username')) return [];
+      if (text.includes('INSERT INTO member_profiles')) return [{ id: 'm-boss' }];
+      return [];
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 }))
+    );
+
+    const res = await request('/me/onboarding', {
+      method: 'POST',
+      headers: { ...AUTH_HEADER, 'Content-Type': 'application/json' },
+      body: JSON.stringify(onboardingBody()),
+    });
+    expect(res.status).toBe(201);
 
     const insertProfile = db.state.queries.find((q) => q.text.includes('INSERT INTO member_profiles'));
     expect(insertProfile).toBeDefined();
-    expect(insertProfile!.text).toContain("'active'");
-    expect(insertProfile!.text).toContain("'manual'");
+    expect(insertProfile!.values).toContain('active');
+    expect(insertProfile!.values).toContain('manual');
+  });
+
+  it('(d) error database tak terduga mengembalikan JSON 500 ramah tanpa membocorkan detail SQL', async () => {
+    loginAs('member', 'm-err');
+    db.state.handler = () => {
+      const err = new Error('null value in column "secret_row" violates constraint') as Error & { code?: string };
+      err.code = '23502';
+      throw err;
+    };
+
+    const res = await request('/me', { headers: AUTH_HEADER });
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(body.error.message).not.toContain('HTTP 500');
+    expect(body.error.message).not.toContain('secret_row');
   });
 
   it('(b) memulihkan akun bootstrap lama dengan status pending menjadi active', async () => {
