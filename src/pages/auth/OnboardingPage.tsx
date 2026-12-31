@@ -174,8 +174,14 @@ export function OnboardingPage() {
         {/* Banner Header */}
         <div className="bg-[#0F1E36] p-8 text-white relative">
           <div className="flex items-center gap-3 mb-2">
-            <span className="w-9 h-9 rounded-xl bg-[#D97706] flex items-center justify-center font-bold text-white text-lg">
-              K
+            <span className="w-10 h-10 shrink-0 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
+              <img
+                src="/logo-kappama-emblem.webp"
+                alt="Logo KAPPAMA"
+                width="40"
+                height="40"
+                className="w-full h-full object-contain"
+              />
             </span>
             <span className="text-amber-400 font-bold uppercase tracking-wider text-xs">
               Formulir Keanggotaan Resmi

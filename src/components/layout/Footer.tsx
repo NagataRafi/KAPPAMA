@@ -18,8 +18,14 @@ export function Footer() {
           {/* Kolom 1 & 2: Profil Singkat */}
           <div className="lg:col-span-2 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#D97706] flex items-center justify-center font-extrabold text-white text-xl">
-                K
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
+                <img
+                  src="/logo-kappama-emblem.webp"
+                  alt="Logo KAPPAMA"
+                  width="40"
+                  height="40"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <span className="font-extrabold text-xl text-white tracking-tight">KAPPAMA</span>
             </div>

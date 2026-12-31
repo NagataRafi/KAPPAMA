@@ -114,8 +114,19 @@ export function AdminLayout() {
   return (
     <div className="bg-[#F8FAFC] min-h-screen">
       {/* Header mobile */}
-      <div className="lg:hidden bg-[#0F1E36] text-white px-4 py-3 flex items-center justify-between">
-        <span className="font-bold text-sm">Panel Pengurus KAPPAMA</span>
+      <div className="lg:hidden bg-[#0F1E36] text-white px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-white p-0.5 flex items-center justify-center shadow-sm">
+            <img
+              src="/logo-kappama-emblem.webp"
+              alt="Logo KAPPAMA"
+              width="32"
+              height="32"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <span className="font-bold text-sm truncate">Panel Pengurus KAPPAMA</span>
+        </div>
         <button
           type="button"
           onClick={() => setMenuOpen((open) => !open)}
@@ -134,11 +145,22 @@ export function AdminLayout() {
             menuOpen ? 'block' : 'hidden'
           } lg:block w-full lg:w-64 shrink-0 bg-[#0F1E36] text-white lg:min-h-[calc(100vh-5rem)]`}
         >
-          <div className="hidden lg:block px-5 py-6 border-b border-slate-700/60">
-            <span className="block text-[11px] uppercase tracking-widest text-amber-400 font-extrabold">
-              {isSuperAdmin ? 'Super Admin' : 'Admin Konten'}
-            </span>
-            <span className="block text-lg font-extrabold">KAPPAMA</span>
+          <div className="hidden lg:flex items-center gap-3 px-5 py-6 border-b border-slate-700/60">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
+              <img
+                src="/logo-kappama-emblem.webp"
+                alt="Logo KAPPAMA"
+                width="40"
+                height="40"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[11px] uppercase tracking-widest text-amber-400 font-extrabold">
+                {isSuperAdmin ? 'Super Admin' : 'Admin Konten'}
+              </span>
+              <span className="block text-lg font-extrabold leading-tight">KAPPAMA</span>
+            </div>
           </div>
           <nav aria-label="Navigasi panel pengurus" className="p-3 space-y-1">
             {SHARED_MENU.map((item) => (

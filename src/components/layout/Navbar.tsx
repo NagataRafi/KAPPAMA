@@ -41,15 +41,21 @@ export function Navbar() {
     <header className="sticky top-0 z-50 bg-[#0F1E36] text-white shadow-md border-b border-slate-800/80">
       <div className="container mx-auto px-4 h-20 flex items-center justify-between">
         {/* Logo & Identitas */}
-        <Link to="/" className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-[#D97706] rounded-xl p-1">
-          <div className="w-11 h-11 rounded-xl bg-[#D97706] flex items-center justify-center font-extrabold text-white text-xl shadow-md group-hover:scale-105 transition-transform">
-            K
+        <Link to="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0 group focus:outline-none focus:ring-2 focus:ring-[#D97706] rounded-xl p-1">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-white p-1 flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+            <img
+              src="/logo-kappama-emblem.webp"
+              alt="Logo KAPPAMA"
+              width="44"
+              height="44"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <div>
-            <span className="font-extrabold text-xl tracking-tight block text-white group-hover:text-amber-400 transition-colors">
+          <div className="min-w-0">
+            <span className="font-extrabold text-lg sm:text-xl tracking-tight leading-tight block text-white group-hover:text-amber-400 transition-colors">
               KAPPAMA
             </span>
-            <span className="text-[11px] text-slate-300 font-medium block tracking-normal">
+            <span className="hidden sm:block text-[11px] text-slate-300 font-medium tracking-normal truncate">
               Keluarga Pelajar Pacitan di Malang
             </span>
           </div>

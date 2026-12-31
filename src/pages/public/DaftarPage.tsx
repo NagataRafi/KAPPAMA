@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/clerk-react';
-import { GraduationCap, CheckCircle2, ShieldCheck, Clock } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, Clock } from 'lucide-react';
 import { BatikOrnament } from '../../components/common/BatikOrnament';
 import { useAppAuth } from '../../components/auth/AuthContext';
 import { isClerkConfigured } from '../../config/env';
@@ -69,8 +69,14 @@ export function DaftarPage() {
         <div className="relative rounded-3xl bg-[#0F1E36] text-white p-8 sm:p-12 overflow-hidden shadow-lg text-center">
           <BatikOrnament className="absolute inset-0 text-white/5" opacity={0.06} />
           <div className="relative z-10 max-w-2xl mx-auto space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#D97706] text-white flex items-center justify-center mx-auto shadow-md">
-              <GraduationCap className="w-8 h-8" />
+            <div className="w-16 h-16 rounded-2xl bg-white p-1.5 flex items-center justify-center mx-auto shadow-md">
+              <img
+                src="/logo-kappama-emblem.webp"
+                alt="Logo KAPPAMA"
+                width="64"
+                height="64"
+                className="w-full h-full object-contain"
+              />
             </div>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
               Pendaftaran Anggota KAPPAMA
