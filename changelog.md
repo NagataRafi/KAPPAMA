@@ -5,6 +5,23 @@ Format ini mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 
 ---
 
+## [0.7.0] - 2026-12-31
+
+### Ditambahkan
+- **Konfigurasi deployment self-hosted & Cloudflare Pages:**
+  - `public/_routes.json`: membatasi eksekusi Cloudflare Pages Functions hanya pada `/api/*` agar aset statis dan rute SPA dilayani langsung dari edge.
+  - `public/_headers`: header keamanan minimal (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `X-Frame-Options: DENY`, dan `Content-Security-Policy` dengan `frame-ancestors 'none'` yang mengizinkan Clerk, Turnstile, Cloudinary, YouTube-nocookie, dan Google Fonts; tanpa `upgrade-insecure-requests` agar HTTP loopback lokal tetap dapat diuji).
+  - `scripts/check-env.mjs`: skrip pemeriksa kelengkapan nama variabel wajib pada `.env` dan `.dev.vars` (serta izin `chmod 600`) tanpa pernah mencetak nilai rahasia.
+  - `ecosystem.config.cjs`: konfigurasi PM2 untuk `kappama-web` (`127.0.0.1:8788`, batas restart `max_restarts: 10`, `min_uptime: '10s'`, `exp_backoff_restart_delay: 1000`, `max_memory_restart: '512M'`, timestamp log).
+
+### Diperbaiki
+- **Pass-through request non-API di `functions/[[path]].ts`:** meneruskan request di luar `/api/` ke `context.next()` agar `wrangler pages dev dist` melayani `index.html`, rute SPA, dan aset statis dengan HTTP `200` (sebelumnya `404` dari router Hono `basePath('/api')`) tanpa mengubah perilaku endpoint `/api/*` maupun impor file pengujian.
+
+### Dokumen
+- `deployment.md` Bagian 5: menambahkan panduan lengkap deployment self-hosted WSL2 via Cloudflare Tunnel (`kappama.byngt.my.id` → `http://127.0.0.1:8788`), keamanan jaringan loopback, PM2 + `pm2-logrotate` + `pm2 startup`, validasi `.env`/`.dev.vars`, verifikasi, update (`git pull` + `pnpm build` + `pm2 restart`), rollback, dan pencadangan.
+
+---
+
 ## [0.6.0] - 2026-12-30
 
 ### Ditambahkan
