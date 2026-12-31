@@ -26,6 +26,7 @@ import {
   type AuthErrorCode,
 } from './lib/clerk-auth';
 import { registerAdmin4bRoutes } from './lib/admin-4b-routes';
+import { registerMemberImportRoutes } from './lib/member-import-routes';
 
 export interface Env {
   // Database
@@ -193,6 +194,27 @@ async function getAuth(c: Context<{ Bindings: Env }>): Promise<AuthOutcome> {
     WHERE clerk_user_id = ${verified.session.userId}
     LIMIT 1
   `;
+
+  if (userRows.length === 0 && clerkUser.emailVerified && clerkUser.email) {
+    // Hubungkan akun impor ('import:<uuid>') hanya jika email terverifikasi & cocok tanpa beda huruf besar.
+    const linkedRows = await sql`
+      UPDATE users
+      SET clerk_user_id = ${verified.session.userId},
+          email = ${clerkUser.email},
+          updated_at = NOW()
+      WHERE LOWER(email) = LOWER(${clerkUser.email})
+        AND clerk_user_id LIKE 'import:%'
+        AND role = 'member'
+      RETURNING id, clerk_user_id, email, role
+    `;
+    if (linkedRows.length > 0) {
+      userRows = linkedRows;
+      await sql`
+        INSERT INTO audit_logs (actor_id, action, entity, entity_id, metadata)
+        VALUES (${userRows[0].id}, 'IMPORTED_ACCOUNT_LINKED', 'users', ${userRows[0].id}, ${JSON.stringify({ source: 'verified_email_match' })})
+      `;
+    }
+  }
 
   if (userRows.length === 0) {
     const role = isBootstrapEmail ? 'super_admin' : 'member';
@@ -2691,6 +2713,13 @@ registerAdmin4bRoutes(app, {
   superAdminGate,
   getDatabaseUrl: (env) => resolveConfig(env).databaseUrl,
   validationError,
+  writeAudit,
+});
+
+// Daftarkan endpoint impor anggota khusus admin & super admin.
+registerMemberImportRoutes(app, {
+  contentAdminGate,
+  getDatabaseUrl: (env) => resolveConfig(env).databaseUrl,
   writeAudit,
 });
 
