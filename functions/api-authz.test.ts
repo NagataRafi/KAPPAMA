@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---------------------------------------------------------------------------
-// Tiruan Neon: setiap tagged template mengembalikan objek thenable sehingga
-// potongan query bersarang (sql`` di dalam sql``) tetap bekerja seperti aslinya.
+// Tiruan Neon: menolak fragmen sql`` bersarang persis seperti driver asli.
 // ---------------------------------------------------------------------------
 type QueryHandler = (text: string, values: unknown[]) => unknown[];
 
@@ -13,6 +12,12 @@ const db = vi.hoisted(() => {
   };
 
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const hasNested = values.some(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    if (hasNested) {
+      throw new Error('42601: Nested sql fragment is not supported by @neondatabase/serverless');
+    }
     const text = strings.join(' ');
     return {
       [Symbol.for('neon.fragment')]: true,
@@ -624,6 +629,28 @@ describe('Endpoint admin: peran dan persetujuan (lanjutan)', () => {
 
     const res = await request('/admin/approvals', { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
+  });
+
+  it('(e) /members dan /admin/approvals menerima semua filter tanpa fragmen sql bersarang', async () => {
+    const admin = loginAs('content_admin', 'admin1');
+    const uId = '22222222-2222-4222-8222-222222222222';
+    db.state.handler = (text) => {
+      if (text.includes('FROM users')) return [admin];
+      if (text.includes('FROM member_profiles WHERE user_id')) return [profile('active', new Date().toISOString())];
+      return [];
+    };
+
+    const resMembers = await request(
+      `/members?type=active&cohort=2024&universityId=${uId}&districtId=35.01.01&studyProgramId=${uId}&search=uji`,
+      { headers: AUTH_HEADER }
+    );
+    expect(resMembers.status).toBe(200);
+
+    const resApprovals = await request(
+      `/admin/approvals?memberType=alumni&universityId=${uId}&districtId=35.01.01&search=uji`,
+      { headers: AUTH_HEADER }
+    );
+    expect(resApprovals.status).toBe(200);
   });
 });
 

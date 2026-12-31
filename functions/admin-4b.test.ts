@@ -9,6 +9,12 @@ const db = vi.hoisted(() => {
   };
 
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const hasNested = values.some(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    if (hasNested) {
+      throw new Error('42601: Nested sql fragment is not supported by @neondatabase/serverless');
+    }
     const text = strings.join(' ');
     return {
       [Symbol.for('neon.fragment')]: true,
@@ -385,5 +391,61 @@ describe('Fase 4B: antrean massal, auto-approve 24 jam, ekspor aman, & master da
       })
     );
     expect(dupProdi.status).toBe(409);
+  });
+
+  it('menjalankan seluruh menu list, filter, CRUD master data, stats, ekspor, dan audit log tanpa fragmen sql bersarang', async () => {
+    const boss = loginAs('super_admin');
+    const uId = '22222222-2222-4222-8222-222222222222';
+    db.state.handler = (text) => {
+      if (text.includes('FROM users') && text.includes('clerk_user_id')) return [boss];
+      if (text.includes('SELECT id, status, submitted_at')) return [];
+      if (text.includes('COUNT(*)::int AS count FROM users')) return [{ count: 1 }];
+      if (text.includes('INSERT INTO universities')) return [{ id: uId }];
+      if (text.includes('UPDATE universities')) return [{ id: uId }];
+      if (text.includes('DELETE FROM universities')) return [{ id: uId }];
+      if (text.includes('INSERT INTO study_programs')) return [{ id: 'sp-1' }];
+      if (text.includes('UPDATE study_programs')) return [{ id: 'sp-1' }];
+      if (text.includes('DELETE FROM study_programs')) return [{ id: 'sp-1' }];
+      if (text.includes('INSERT INTO industries')) return [{ id: 'ind-1' }];
+      if (text.includes('UPDATE industries')) return [{ id: 'ind-1' }];
+      if (text.includes('DELETE FROM industries')) return [{ id: 'ind-1' }];
+      if (text.includes('AS members') && text.includes('AS prodis')) return [{ members: 0, prodis: 0, programs: 0 }];
+      if (text.includes('AS members') && text.includes('FROM member_profiles')) return [{ members: 0 }];
+      if (text.includes('AS members') && text.includes('FROM alumni_details')) return [{ members: 0 }];
+      return [];
+    };
+
+    const getChecks = [
+      `/admin/members?status=active&memberType=active&universityId=${uId}&districtId=35.01.01&cohort=2024&search=uji`,
+      '/admin/members',
+      '/admin/users?role=super_admin&search=uji',
+      '/admin/users',
+      '/admin/stats',
+      `/admin/exports/members?format=csv&status=active&universityId=${uId}&cohort=2024&search=uji`,
+      '/admin/master-data/universities',
+      `/admin/master-data/study-programs?universityId=${uId}`,
+      '/admin/master-data/study-programs',
+      '/admin/master-data/industries',
+      '/admin/master-data/regions',
+      `/admin/audit-logs?actorId=${uId}&action=MEMBER_UPDATED&entity=member_profiles&dateFrom=2026-01-01&dateTo=2026-12-31`,
+      '/admin/audit-logs',
+    ];
+    for (const path of getChecks) {
+      const res = await request(path, { headers: AUTH_HEADER });
+      expect(res.status, path).toBe(200);
+    }
+
+    // CRUD master data (tambah, ubah, hapus)
+    expect((await request('/admin/master-data/universities', jsonInit('POST', { name: 'Kampus Uji', abbreviation: 'KU', city: 'Malang' }))).status).toBe(201);
+    expect((await request(`/admin/master-data/universities/${uId}`, jsonInit('PUT', { name: 'Kampus Uji 2', abbreviation: 'KU2', city: 'Malang', isActive: true }))).status).toBe(200);
+    expect((await request(`/admin/master-data/universities/${uId}`, { method: 'DELETE', headers: AUTH_HEADER })).status).toBe(200);
+
+    expect((await request('/admin/master-data/study-programs', jsonInit('POST', { universityId: uId, name: 'Informatika', degreeLevel: 'S1' }))).status).toBe(201);
+    expect((await request('/admin/master-data/study-programs/sp-1', jsonInit('PUT', { universityId: uId, name: 'Informatika 2', degreeLevel: 'S1', isActive: true }))).status).toBe(200);
+    expect((await request('/admin/master-data/study-programs/sp-1', { method: 'DELETE', headers: AUTH_HEADER })).status).toBe(200);
+
+    expect((await request('/admin/master-data/industries', jsonInit('POST', { name: 'Teknologi Uji' }))).status).toBe(201);
+    expect((await request('/admin/master-data/industries/ind-1', jsonInit('PUT', { name: 'Teknologi Uji 2', isActive: true }))).status).toBe(200);
+    expect((await request('/admin/master-data/industries/ind-1', { method: 'DELETE', headers: AUTH_HEADER })).status).toBe(200);
   });
 });

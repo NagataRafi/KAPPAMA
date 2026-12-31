@@ -858,8 +858,10 @@ app.get('/members', async (c) => {
 
   // Filter params
   const search = c.req.query('search')?.trim() || '';
+  const searchPattern = search ? `%${search}%` : null;
   const type = c.req.query('type') || 'all'; // all | active | alumni
-  const cohort = c.req.query('cohort') ? parseInt(c.req.query('cohort')!) : null;
+  const typeFilter = type !== 'all' ? type : null;
+  const cohort = c.req.query('cohort') ? parseInt(c.req.query('cohort')!, 10) || null : null;
   const universityId = c.req.query('universityId') || null;
   const districtId = c.req.query('districtId') || null;
   const studyProgramId = c.req.query('studyProgramId') || null;
@@ -906,12 +908,12 @@ app.get('/members', async (c) => {
     LEFT JOIN industries ind ON al.industry_id = ind.id
     WHERE m.status = 'active'
       AND m.deleted_at IS NULL
-      ${type !== 'all' ? sql`AND m.member_type = ${type}` : sql``}
-      ${cohort ? sql`AND m.cohort_year = ${cohort}` : sql``}
-      ${universityId ? sql`AND m.university_id = ${universityId}` : sql``}
-      ${districtId ? sql`AND m.district_id = ${districtId}` : sql``}
-      ${studyProgramId ? sql`AND m.study_program_id = ${studyProgramId}` : sql``}
-      ${search ? sql`AND (m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'})` : sql``}
+      AND (${typeFilter}::text IS NULL OR m.member_type = ${typeFilter}::text)
+      AND (${cohort}::int IS NULL OR m.cohort_year = ${cohort}::int)
+      AND (${universityId}::uuid IS NULL OR m.university_id = ${universityId}::uuid)
+      AND (${districtId}::text IS NULL OR m.district_id = ${districtId}::text)
+      AND (${studyProgramId}::uuid IS NULL OR m.study_program_id = ${studyProgramId}::uuid)
+      AND (${searchPattern}::text IS NULL OR m.full_name ILIKE ${searchPattern}::text OR m.username ILIKE ${searchPattern}::text)
     ORDER BY m.cohort_year DESC, m.full_name ASC
     LIMIT ${limit} OFFSET ${offset}
   `;
@@ -1098,6 +1100,7 @@ app.get('/admin/approvals', async (c) => {
   const config = resolveConfig(c.env);
   const sql = neon(config.databaseUrl!);
   const search = c.req.query('search')?.trim() || '';
+  const searchPattern = search ? `%${search}%` : null;
   const memberType = c.req.query('memberType') || 'all';
   const universityId = c.req.query('universityId') || null;
   const districtId = c.req.query('districtId') || null;
@@ -1129,10 +1132,10 @@ app.get('/admin/approvals', async (c) => {
     LEFT JOIN districts dist ON m.district_id = dist.id
     LEFT JOIN villages vil ON m.village_id = vil.id
     WHERE m.status = 'pending' AND m.deleted_at IS NULL
-      ${typeFilter ? sql`AND m.member_type = ${typeFilter}` : sql``}
-      ${universityId ? sql`AND m.university_id = ${universityId}` : sql``}
-      ${districtId ? sql`AND m.district_id = ${districtId}` : sql``}
-      ${search ? sql`AND (m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'})` : sql``}
+      AND (${typeFilter}::text IS NULL OR m.member_type = ${typeFilter}::text)
+      AND (${universityId}::uuid IS NULL OR m.university_id = ${universityId}::uuid)
+      AND (${districtId}::text IS NULL OR m.district_id = ${districtId}::text)
+      AND (${searchPattern}::text IS NULL OR m.full_name ILIKE ${searchPattern}::text OR m.username ILIKE ${searchPattern}::text)
     ORDER BY m.submitted_at ASC
   `;
 

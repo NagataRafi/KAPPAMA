@@ -249,6 +249,7 @@ export function registerAdmin4bRoutes<
     const districtId = c.req.query('districtId') || null;
     const cohort = c.req.query('cohort') ? parseInt(c.req.query('cohort')!, 10) || null : null;
     const search = c.req.query('search')?.trim() || '';
+    const searchPattern = search ? `%${search}%` : null;
     const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20));
     const offset = (page - 1) * limit;
@@ -306,12 +307,12 @@ export function registerAdmin4bRoutes<
       LEFT JOIN alumni_details al ON m.id = al.member_id
       LEFT JOIN industries ind ON al.industry_id = ind.id
       WHERE m.deleted_at IS NULL
-        ${statusFilter ? sql`AND m.status = ${statusFilter}` : sql``}
-        ${typeFilter ? sql`AND m.member_type = ${typeFilter}` : sql``}
-        ${universityId ? sql`AND m.university_id = ${universityId}` : sql``}
-        ${districtId ? sql`AND m.district_id = ${districtId}` : sql``}
-        ${cohort ? sql`AND m.cohort_year = ${cohort}` : sql``}
-        ${search ? sql`AND (m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})` : sql``}
+        AND (${statusFilter}::text IS NULL OR m.status = ${statusFilter}::text)
+        AND (${typeFilter}::text IS NULL OR m.member_type = ${typeFilter}::text)
+        AND (${universityId}::uuid IS NULL OR m.university_id = ${universityId}::uuid)
+        AND (${districtId}::text IS NULL OR m.district_id = ${districtId}::text)
+        AND (${cohort}::int IS NULL OR m.cohort_year = ${cohort}::int)
+        AND (${searchPattern}::text IS NULL OR m.full_name ILIKE ${searchPattern}::text OR m.username ILIKE ${searchPattern}::text OR u.email ILIKE ${searchPattern}::text)
       ORDER BY m.created_at DESC, m.full_name ASC
       LIMIT ${limit} OFFSET ${offset}
     `;
@@ -581,6 +582,7 @@ export function registerAdmin4bRoutes<
     const sql = neon(deps.getDatabaseUrl(c.env)!);
     const roleFilter = c.req.query('role') || 'all';
     const search = c.req.query('search')?.trim() || '';
+    const searchPattern = search ? `%${search}%` : null;
     const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '25', 10) || 25));
     const offset = (page - 1) * limit;
@@ -604,8 +606,8 @@ export function registerAdmin4bRoutes<
         FROM users u
         LEFT JOIN member_profiles m ON m.user_id = u.id AND m.deleted_at IS NULL
         WHERE 1 = 1
-          ${selectedRole ? sql`AND u.role = ${selectedRole}` : sql``}
-          ${search ? sql`AND (u.email ILIKE ${'%' + search + '%'} OR m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'})` : sql``}
+          AND (${selectedRole}::text IS NULL OR u.role = ${selectedRole}::text)
+          AND (${searchPattern}::text IS NULL OR u.email ILIKE ${searchPattern}::text OR m.full_name ILIKE ${searchPattern}::text OR m.username ILIKE ${searchPattern}::text)
         ORDER BY
           CASE u.role WHEN 'super_admin' THEN 1 WHEN 'content_admin' THEN 2 ELSE 3 END,
           u.created_at ASC
@@ -765,6 +767,7 @@ export function registerAdmin4bRoutes<
     const districtId = c.req.query('districtId') || null;
     const cohort = c.req.query('cohort') ? parseInt(c.req.query('cohort')!, 10) || null : null;
     const search = c.req.query('search')?.trim() || '';
+    const searchPattern = search ? `%${search}%` : null;
 
     const validStatuses = ['pending', 'active', 'rejected', 'suspended'];
     const statusFilter = validStatuses.includes(status) ? status : null;
@@ -812,12 +815,12 @@ export function registerAdmin4bRoutes<
       LEFT JOIN alumni_details al ON m.id = al.member_id
       LEFT JOIN industries ind ON al.industry_id = ind.id
       WHERE m.deleted_at IS NULL
-        ${statusFilter ? sql`AND m.status = ${statusFilter}` : sql``}
-        ${typeFilter ? sql`AND m.member_type = ${typeFilter}` : sql``}
-        ${universityId ? sql`AND m.university_id = ${universityId}` : sql``}
-        ${districtId ? sql`AND m.district_id = ${districtId}` : sql``}
-        ${cohort ? sql`AND m.cohort_year = ${cohort}` : sql``}
-        ${search ? sql`AND (m.full_name ILIKE ${'%' + search + '%'} OR m.username ILIKE ${'%' + search + '%'})` : sql``}
+        AND (${statusFilter}::text IS NULL OR m.status = ${statusFilter}::text)
+        AND (${typeFilter}::text IS NULL OR m.member_type = ${typeFilter}::text)
+        AND (${universityId}::uuid IS NULL OR m.university_id = ${universityId}::uuid)
+        AND (${districtId}::text IS NULL OR m.district_id = ${districtId}::text)
+        AND (${cohort}::int IS NULL OR m.cohort_year = ${cohort}::int)
+        AND (${searchPattern}::text IS NULL OR m.full_name ILIKE ${searchPattern}::text OR m.username ILIKE ${searchPattern}::text)
       ORDER BY m.cohort_year DESC, m.full_name ASC
       LIMIT 5000
     `;
@@ -1053,7 +1056,7 @@ export function registerAdmin4bRoutes<
       FROM study_programs sp
       JOIN universities u ON sp.university_id = u.id
       WHERE 1 = 1
-        ${universityId ? sql`AND sp.university_id = ${universityId}` : sql``}
+        AND (${universityId}::uuid IS NULL OR sp.university_id = ${universityId}::uuid)
       ORDER BY u.name ASC, CASE WHEN sp.name = 'Lainnya' THEN 2 ELSE 1 END, sp.name ASC, sp.degree_level ASC
     `;
 
@@ -1391,11 +1394,11 @@ export function registerAdmin4bRoutes<
         LEFT JOIN users u ON a.actor_id = u.id
         LEFT JOIN member_profiles m ON m.user_id = u.id AND m.deleted_at IS NULL
         WHERE 1 = 1
-          ${actorId ? sql`AND a.actor_id = ${actorId}` : sql``}
-          ${action ? sql`AND a.action = ${action}` : sql``}
-          ${entity ? sql`AND a.entity = ${entity}` : sql``}
-          ${dateFrom ? sql`AND a.created_at >= (${dateFrom}::date)::timestamptz` : sql``}
-          ${dateTo ? sql`AND a.created_at < ((${dateTo}::date + INTERVAL '1 day'))::timestamptz` : sql``}
+          AND (${actorId}::uuid IS NULL OR a.actor_id = ${actorId}::uuid)
+          AND (${action}::text IS NULL OR a.action = ${action}::text)
+          AND (${entity}::text IS NULL OR a.entity = ${entity}::text)
+          AND (${dateFrom}::date IS NULL OR a.created_at >= (${dateFrom}::date)::timestamptz)
+          AND (${dateTo}::date IS NULL OR a.created_at < ((${dateTo}::date + INTERVAL '1 day'))::timestamptz)
         ORDER BY a.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `,

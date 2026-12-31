@@ -12,6 +12,12 @@ const db = vi.hoisted(() => {
   };
 
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const hasNested = values.some(
+      (v) => typeof v === 'object' && v !== null && Symbol.for('neon.fragment') in v
+    );
+    if (hasNested) {
+      throw new Error('42601: Nested sql fragment is not supported by @neondatabase/serverless');
+    }
     const text = strings.join(' ');
     return {
       [Symbol.for('neon.fragment')]: true,
