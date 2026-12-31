@@ -2711,7 +2711,16 @@ app.all('*', (c) => {
   );
 });
 
-export const onRequest = handle(app);
+const honoOnRequest = handle(app);
+
+// Teruskan request non-API (aset statis & SPA route) ke Cloudflare Pages ASSETS.
+export const onRequest = (context: Parameters<typeof honoOnRequest>[0]) => {
+  const { pathname } = new URL(context.request.url);
+  if (pathname === '/api' || pathname.startsWith('/api/')) {
+    return honoOnRequest(context);
+  }
+  return context.next();
+};
 
 // Diekspor untuk pengujian integrasi tanpa Cloudflare runtime.
 export { app };
