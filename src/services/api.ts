@@ -53,6 +53,15 @@ export class ApiError extends Error {
   }
 }
 
+function friendlyHttpError(status: number, fallback: string): string {
+  if (status >= 500) return 'Terjadi gangguan pada server. Silakan coba beberapa saat lagi.';
+  if (status === 401) return 'Sesi login tidak valid atau telah berakhir. Silakan login ulang.';
+  if (status === 403) return 'Anda tidak memiliki akses untuk melakukan tindakan ini.';
+  if (status === 404) return 'Data yang diminta tidak ditemukan.';
+  if (status === 429) return 'Terlalu banyak permintaan. Silakan tunggu sebentar lalu coba lagi.';
+  return fallback;
+}
+
 export async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -75,7 +84,12 @@ export async function fetchApi<T>(
   } | null;
 
   if (!response.ok) {
-    const errorMsg = data?.error?.message || `Terjadi kesalahan (HTTP ${response.status})`;
+    const errorMsg =
+      data?.error?.message ||
+      friendlyHttpError(
+        response.status,
+        'Permintaan tidak dapat diproses. Silakan periksa kembali data Anda dan coba lagi.'
+      );
     throw new ApiError(errorMsg, response.status, data?.error?.code, data?.error?.details);
   }
 
@@ -111,7 +125,10 @@ export async function fetchApiBlob(
       error?: { message?: string; code?: string; details?: unknown };
     } | null;
     throw new ApiError(
-      errBody?.error?.message || `Gagal mengunduh berkas (HTTP ${response.status})`,
+      errBody?.error?.message ||
+        (response.status >= 500
+          ? 'Gagal mengunduh berkas karena gangguan server. Silakan coba beberapa saat lagi.'
+          : 'Gagal mengunduh berkas. Silakan coba lagi.'),
       response.status,
       errBody?.error?.code,
       errBody?.error?.details

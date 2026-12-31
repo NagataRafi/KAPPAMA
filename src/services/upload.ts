@@ -95,7 +95,9 @@ function postToStorage(
         new Error(
           xhr.status === 401 || xhr.status === 403
             ? 'Penyimpanan menolak berkas ini. Untuk PDF, gunakan tautan Google Drive atau berkas di public/docs.'
-            : `Unggahan gagal (HTTP ${xhr.status}). Coba lagi beberapa saat.`
+            : xhr.status >= 500
+              ? 'Server penyimpanan sedang bermasalah. Silakan coba beberapa saat lagi.'
+              : 'Unggahan gagal. Periksa berkas Anda dan coba lagi beberapa saat.'
         )
       );
     };

@@ -61,4 +61,16 @@ describe('fetchApi: token segar dan retry 401', () => {
       status: 401,
     });
   });
+
+  it('mengembalikan pesan ramah tanpa tulisan HTTP 500 saat respons server bukan JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Internal Server Error', { status: 500 }))
+    );
+
+    await expect(fetchApi('/me/onboarding', { method: 'POST' })).rejects.toMatchObject({
+      status: 500,
+      message: 'Terjadi gangguan pada server. Silakan coba beberapa saat lagi.',
+    });
+  });
 });

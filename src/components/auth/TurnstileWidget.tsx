@@ -44,10 +44,11 @@ function loadTurnstileScript(): Promise<void> {
 
 interface TurnstileWidgetProps {
   onToken: (token: string | null) => void;
+  resetKey?: number;
 }
 
 /** Widget Turnstile nyata. Token diverifikasi di server; tanpa token form ditolak. */
-export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
+export function TurnstileWidget({ onToken, resetKey = 0 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
 
@@ -75,6 +76,15 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
       }
     };
   }, [onToken]);
+
+  // Token Turnstile hanya berlaku sekali; reset widget setiap submit gagal.
+  useEffect(() => {
+    if (resetKey === 0) return;
+    onToken(null);
+    if (widgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  }, [resetKey, onToken]);
 
   if (!TURNSTILE_SITE_KEY) {
     return (

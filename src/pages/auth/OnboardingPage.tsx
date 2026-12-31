@@ -41,6 +41,7 @@ export function OnboardingPage() {
   const [hideContact, setHideContact] = useState(false);
   const [consentAgreed, setConsentAgreed] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Alumni fields
   const [graduationYear, setGraduationYear] = useState<number>(new Date().getFullYear());
@@ -156,6 +157,9 @@ export function OnboardingPage() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan data profil.';
       setErrorMessage(msg);
+      // Token Turnstile hanya berlaku sekali; paksa verifikasi ulang setelah submit gagal.
+      setTurnstileToken(null);
+      setTurnstileResetKey((prev) => prev + 1);
     } finally {
       setIsSubmitting(false);
     }
@@ -584,7 +588,7 @@ export function OnboardingPage() {
 
           {/* 6. Persetujuan Privasi UU PDP */}
           <div className="pt-4 border-t border-slate-100 bg-slate-50 p-4 rounded-2xl space-y-3">
-            <TurnstileWidget onToken={setTurnstileToken} />
+            <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileResetKey} />
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
