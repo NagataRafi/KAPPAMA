@@ -1,9 +1,13 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { isClerkConfigured } from '../../config/env';
+import { resolveRouteMeta, usePageMeta } from '../../utils/seo';
 
 export function MainLayout() {
+  const { pathname } = useLocation();
+  usePageMeta(resolveRouteMeta(pathname));
+
   return (
     <div className="flex flex-col min-h-screen bg-[#F8FAFC] text-[#0F172A] selection:bg-[#D97706]/20 selection:text-[#0F1E36]">
       <Navbar />

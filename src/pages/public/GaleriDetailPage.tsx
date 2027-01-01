@@ -4,6 +4,7 @@ import { ArrowLeft, Calendar, Camera, Video, X, AlertCircle } from 'lucide-react
 import { getPublicAlbum, type PublicAlbum } from '../../services/content-api';
 import { ApiError } from '../../services/api';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { usePageMeta } from '../../utils/seo';
 
 export function GaleriDetailPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -38,6 +39,25 @@ export function GaleriDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  usePageMeta(
+    album
+      ? {
+          title: `${album.title} — Galeri KAPPAMA`,
+          description: (
+            album.description ||
+            `Dokumentasi foto dan video kegiatan ${album.title} (${album.year}) KAPPAMA.`
+          ).slice(0, 160),
+          canonicalPath: `/galeri/${album.slug}`,
+        }
+      : error?.notFound
+        ? {
+            title: 'Album Tidak Ditemukan — KAPPAMA',
+            description: 'Album galeri yang Anda cari tidak tersedia di website KAPPAMA.',
+            noindex: true,
+          }
+        : null
+  );
 
   if (loading) {
     return (

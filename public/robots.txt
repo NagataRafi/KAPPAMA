@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /anggota
+Disallow: /anggota/
+Disallow: /profil-saya
+Disallow: /onboarding
+Disallow: /status
+Disallow: /api/
+
+Sitemap: https://kappama.byngt.my.id/sitemap.xml

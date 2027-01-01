@@ -5,6 +5,17 @@ Format ini mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 
 ---
 
+## [0.7.1] - 2027-01-01
+
+### Ditambahkan
+- **SEO Dasar (`https://kappama.byngt.my.id`):**
+  - `public/sitemap.xml` berisi 10 halaman publik statis dari `App.tsx` (tanpa `/admin`, `/onboarding`, `/status`, `/anggota`, `/profil-saya`).
+  - `public/robots.txt` mencantumkan `Sitemap: https://kappama.byngt.my.id/sitemap.xml` dan memblokir perayapan rute privat/admin/API.
+  - Utilitas metadata `src/utils/seo.ts` (`PUBLIC_ROUTE_META`, `resolveRouteMeta`, `usePageMeta`) untuk mengisi `<title>`, `<meta name="description">`, `<link rel="canonical">`, Open Graph, Twitter Card, dan `<meta name="robots">` (`index, follow` di halaman publik; `noindex, nofollow` di halaman privat/admin/404), termasuk metadata dinamis pada detail Program Kerja dan Galeri.
+  - Uji unit `src/utils/seo.test.ts` (4 test).
+
+---
+
 ## [0.7.0] - 2026-12-31
 
 ### Ditambahkan

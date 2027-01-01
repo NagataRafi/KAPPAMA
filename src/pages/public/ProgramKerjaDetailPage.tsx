@@ -4,6 +4,7 @@ import { Calendar, MapPin, User, ArrowLeft, Target, Video, Image, AlertCircle } 
 import { getPublicProgram, type PublicProgram } from '../../services/content-api';
 import { ApiError } from '../../services/api';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { usePageMeta } from '../../utils/seo';
 
 export function ProgramKerjaDetailPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -38,6 +39,22 @@ export function ProgramKerjaDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  usePageMeta(
+    program
+      ? {
+          title: `${program.title} — Program Kerja KAPPAMA`,
+          description: program.summary.slice(0, 160),
+          canonicalPath: `/program-kerja/${program.slug}`,
+        }
+      : error?.notFound
+        ? {
+            title: 'Program Kerja Tidak Ditemukan — KAPPAMA',
+            description: 'Program kerja yang Anda cari tidak tersedia di website KAPPAMA.',
+            noindex: true,
+          }
+        : null
+  );
 
   if (loading) {
     return (
